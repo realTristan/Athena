@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 import discord
 import pytest
 
-from athena.cogs.parties import PartyCog
+from athena.cogs.parties import PartiesCog
 from athena.errors import AthenaError
 from athena.services.container import Services
 from athena.ui.party_invite import INVITE_SECONDS, PartyInvite
@@ -38,8 +38,8 @@ def guild() -> MagicMock:
 
 
 @pytest.fixture
-def cog(services: Services) -> PartyCog:
-    return PartyCog(make_bot(services))
+def cog(services: Services) -> PartiesCog:
+    return PartiesCog(make_bot(services))
 
 
 @pytest.fixture
@@ -67,7 +67,7 @@ async def click(invite: PartyInvite, button: discord.ui.Button, interaction: Mag
         await invite.on_error(interaction, error, button)
 
 
-async def test_party_commands(services: Services, guild: MagicMock, cog: PartyCog) -> None:
+async def test_party_commands(services: Services, guild: MagicMock, cog: PartiesCog) -> None:
     ctx = make_context(services, guild.get_member(LEADER_ID))
 
     await cog.create.callback(cog, ctx)
@@ -82,7 +82,7 @@ async def test_party_commands(services: Services, guild: MagicMock, cog: PartyCo
 
 
 async def test_invite_pings_only_the_invited_player(
-    services: Services, guild: MagicMock, cog: PartyCog
+    services: Services, guild: MagicMock, cog: PartiesCog
 ) -> None:
     await make_lobby(services)
     await services.parties.create(GUILD_ID, LEADER_ID)
@@ -98,7 +98,9 @@ async def test_invite_pings_only_the_invited_player(
     assert call.kwargs["view"].message is ctx.send.return_value
 
 
-async def test_bots_cannot_be_invited(services: Services, guild: MagicMock, cog: PartyCog) -> None:
+async def test_bots_cannot_be_invited(
+    services: Services, guild: MagicMock, cog: PartiesCog
+) -> None:
     ctx = make_context(services, guild.get_member(LEADER_ID))
 
     with pytest.raises(AthenaError, match="bot"):
@@ -106,7 +108,7 @@ async def test_bots_cannot_be_invited(services: Services, guild: MagicMock, cog:
 
 
 async def test_accept_then_kick(
-    services: Services, guild: MagicMock, cog: PartyCog, invite: PartyInvite
+    services: Services, guild: MagicMock, cog: PartiesCog, invite: PartyInvite
 ) -> None:
     interaction = make_interaction(services, guild.get_member(INVITEE_ID))
 

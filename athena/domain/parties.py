@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 
+from athena.constants import MIN_PARTY_SIZE
 from athena.errors import AthenaError
 
 ALREADY_IN_PARTY = "You're already in a party."
@@ -10,6 +11,7 @@ NOT_PARTY_LEADER = "You're not a party leader. Make a party first."
 PLAYER_ALREADY_IN_PARTY = "That player's already in a party."
 PLAYER_NOT_IN_PARTY = "That player isn't in your party."
 CANNOT_KICK_YOURSELF = "You can't kick yourself. Leave the party instead."
+PARTIES_ARE_OFF = "Parties are off in this lobby. An admin can turn them on in `lobby settings`."
 CANNOT_INVITE_YOURSELF = "You can't invite yourself."
 
 
@@ -65,6 +67,9 @@ class PartyBook:
 
         if self.find(user_id) is not None:
             raise AthenaError(PLAYER_ALREADY_IN_PARTY)
+
+        if max_size == MIN_PARTY_SIZE:
+            raise AthenaError(PARTIES_ARE_OFF)
 
         if party.size >= max_size:
             raise AthenaError(f"The party's full ({party.size}/{max_size}).")

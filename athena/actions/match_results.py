@@ -4,10 +4,10 @@ from collections.abc import Sequence
 
 import discord
 
+from athena.actions.match_channels import delete_match_channels, update_match_channels
+from athena.actions.members import sync_players
 from athena.database.models import Match
 from athena.domain.enums import TeamColour
-from athena.match_channels import delete_match_channels, update_match_channels
-from athena.members import sync_players
 from athena.services.container import Services
 
 

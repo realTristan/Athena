@@ -2,7 +2,6 @@
 
 import discord
 
-from athena.constants import DEFAULT_PREFIX
 from athena.domain.enums import QueuePhase, TeamColour
 from athena.domain.lobby_queue import LobbyQueue
 from athena.domain.names import mention
@@ -62,7 +61,7 @@ def picking_map_embed(queue: LobbyQueue, prefix: str) -> discord.Embed:
     return embed
 
 
-def queue_embed(update: QueueUpdate, prefix: str = DEFAULT_PREFIX) -> discord.Embed:
+def queue_embed(update: QueueUpdate, prefix: str) -> discord.Embed:
     """Show a queue that hasn't become a match yet."""
     if update.queue.phase is QueuePhase.PICKING_TEAMS:
         return picking_teams_embed(update.queue, prefix)

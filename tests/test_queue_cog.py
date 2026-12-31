@@ -5,12 +5,13 @@ from unittest.mock import MagicMock
 import discord
 import pytest
 
+from athena.bot import PERSISTENT_BUTTONS
 from athena.cogs.queue import QueueCog
 from athena.domain.enums import MatchStatus
 from athena.errors import AthenaError
 from athena.services.container import Services
-from athena.ui.buttons import PERSISTENT_BUTTONS, QueueAction, QueueButton, queue_panel
 from athena.ui.interaction_errors import UNEXPECTED_ERROR
+from athena.ui.queue_panel import QueueAction, QueueButton, queue_panel
 from tests.fakes import (
     CATEGORY_ID,
     GUILD_ID,
@@ -73,7 +74,7 @@ async def test_leave_and_clear(services: Services, guild: MagicMock, cog: QueueC
     await cog.leave.callback(cog, ctx)
     assert sent_embed(ctx.send).title == "Queue [2/4]"
 
-    await cog.forceleave.callback(cog, ctx, guild.get_member(2))
+    await cog.forceleave.callback(cog, ctx, MagicMock(spec=discord.User, id=2))
     assert sent_embed(ctx.send).title == "Queue [1/4]"
 
     await cog.clear.callback(cog, ctx)
@@ -225,7 +226,7 @@ async def test_unexpected_button_error_stays_generic(services: Services, guild: 
 async def test_panel_buttons_survive_a_restart(services: Services) -> None:
     """Discord only sends back the custom id, so it has to be enough to rebuild the button."""
     await make_lobby(services)
-    _, view = queue_panel(await services.queues.show(GUILD_ID, LOBBY_ID))
+    _, view = queue_panel(await services.queues.show(GUILD_ID, LOBBY_ID), "=")
 
     for button in view.children:
         assert isinstance(button, QueueButton)

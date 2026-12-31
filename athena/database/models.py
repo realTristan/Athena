@@ -17,6 +17,7 @@ from athena.constants import (
 )
 from athena.domain.enums import MatchStatus, TeamColour
 
+ENUM_LENGTH = 20
 TABLE_OPTIONS = {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"}
 
 # The default collation says "Cafe" equals "Café", and that every emoji is the same.
@@ -28,7 +29,7 @@ def enum_column(enum_class: type) -> Enum:
     return Enum(
         enum_class,
         native_enum=False,
-        length=20,
+        length=ENUM_LENGTH,
         values_callable=lambda members: [member.value for member in members],
     )
 
@@ -155,17 +156,13 @@ class Match(Base):
         """The ids of a team's players, captain first."""
         return [player.user_id for player in self.players if player.team is colour]
 
-    @property
-    def winning_team(self) -> list[int]:
-        """The ids of the winners, or nobody if there's no result yet."""
-        if self.winner is None:
-            return []
-
-        return self.team(self.winner)
-
 
 class MatchPlayer(Base):
-    """Someone's spot in a match. Position 0 is the captain."""
+    """Someone's spot in a match. Position 0 is the captain.
+
+    `elo_change` is what the result did to their elo. It's empty if it never counted for them, or
+    if their stats were reset since, and then undoing the match leaves them alone.
+    """
 
     __tablename__ = "match_players"
     __table_args__ = (UniqueConstraint("match_id", "team", "position"), TABLE_OPTIONS)
@@ -182,4 +179,4 @@ class MatchPlayer(Base):
     )
     team: Mapped[TeamColour] = mapped_column(enum_column(TeamColour))
     position: Mapped[int]
-    elo_change: Mapped[int] = mapped_column(default=0)
+    elo_change: Mapped[int | None]

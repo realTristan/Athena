@@ -7,9 +7,9 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.13"
 dependencies = [
-    "aiohttp==3.14.5",
+    "aiohttp==3.14.5", # discord.py allows old versions with known vulnerabilities.
     "asyncmy==0.3.0",
-    "cryptography==51.0.1",
+    "cryptography==51.0.1", # MySQL's default login needs it.
     "discord.py==2.7.1",
     "pydantic-settings==2.16.4",
     "pytimeparse==1.1.10",

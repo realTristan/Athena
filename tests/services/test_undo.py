@@ -41,7 +41,7 @@ async def test_undo_uses_the_elo_from_when_it_was_played(ready: Services) -> Non
 
     assert result.match.status is MatchStatus.ONGOING
     assert result.match.winner is None
-    assert {spot.elo_change for spot in result.match.players} == {0}
+    assert {spot.elo_change for spot in result.match.players} == {None}
     assert await get_elos(ready, EVERYONE) == [0, 0, 1, 0]
     assert await get_record(ready, 1) == (0, 0, 0)
 
@@ -77,5 +77,36 @@ async def test_cancelled_match_can_be_reopened(ready: Services) -> None:
 async def test_ongoing_match_cannot_be_undone(ready: Services) -> None:
     match = await create_match(ready)
 
-    with pytest.raises(AthenaError, match="is ongoing, not finished"):
+    with pytest.raises(AthenaError, match="isn't finished yet"):
         await ready.matches.undo(GUILD, match.number)
+
+
+@pytest.mark.parametrize("restart", ["unregister", "reset", "reset_all"])
+async def test_undo_leaves_fresh_stats_alone(ready: Services, restart: str) -> None:
+    """A match from before someone's stats started over doesn't count for them anymore."""
+    match = await report_new_match(ready)
+
+    if restart == "unregister":
+        await ready.players.unregister(GUILD, 1)
+        await ready.players.register(GUILD, 1, "Back again")
+    elif restart == "reset":
+        await ready.players.reset(GUILD, 1)
+    else:
+        await ready.players.reset_all(GUILD)
+
+    await ready.players.add_wins(GUILD, LOBBY, [1])
+    await ready.matches.undo(GUILD, match.number)
+
+    assert await get_record(ready, 1) == (WIN_ELO, 1, 0)
+
+
+async def test_undo_skips_someone_who_registered_after_the_report(ready: Services) -> None:
+    match = await create_match(ready)
+    await ready.players.unregister(GUILD, 1)
+    await ready.matches.report(GUILD, match.number, TeamColour.BLUE)
+    await ready.players.register(GUILD, 1, "Back again")
+    await ready.players.add_wins(GUILD, LOBBY, [1])
+
+    await ready.matches.undo(GUILD, match.number)
+
+    assert await get_record(ready, 1) == (WIN_ELO, 1, 0)

@@ -20,6 +20,14 @@ DENIED_MESSAGES = {
     Access.SERVER_ADMIN: "You need Discord's Administrator permission to do that.",
 }
 
+ROLE_NOT_NORMAL = "I can't hand out that role. Pick a normal one."
+ROLE_ABOVE_YOURS = "Pick a role that's below your top role."
+ROLE_ABOVE_MINE = "That role's above mine, so I can't give it out. Move my role up first."
+
+CANNOT_MODERATE_YOURSELF = "You can't do that to yourself."
+CANNOT_MODERATE_BOTS = "Bots can't queue in the first place."
+CANNOT_MODERATE_EQUALS = "You can't do that to someone with the same access as you or higher."
+
 
 def access_level(member: discord.Member, settings: GuildSettings) -> Access:
     """Discord administrators always have full access, even before any role is set."""
@@ -77,13 +85,13 @@ def check_assignable(role: discord.Role, author: discord.Member) -> None:
     guild = role.guild
 
     if role.is_default() or role.managed:
-        raise AthenaError("I can't hand out that role. Pick a normal one.")
+        raise AthenaError(ROLE_NOT_NORMAL)
 
     if role >= author.top_role and author != guild.owner:
-        raise AthenaError("Pick a role that's below your top role.")
+        raise AthenaError(ROLE_ABOVE_YOURS)
 
     if role >= guild.me.top_role:
-        raise AthenaError("That role's above mine, so I can't give it out. Move my role up first.")
+        raise AthenaError(ROLE_ABOVE_MINE)
 
 
 async def check_can_moderate(
@@ -91,10 +99,10 @@ async def check_can_moderate(
 ) -> None:
     """Stop mods from banning themselves, bots, or anyone at their own level or higher."""
     if target == author:
-        raise AthenaError("You can't do that to yourself.")
+        raise AthenaError(CANNOT_MODERATE_YOURSELF)
 
     if target.bot:
-        raise AthenaError("Bots can't queue in the first place.")
+        raise AthenaError(CANNOT_MODERATE_BOTS)
 
     if not isinstance(target, discord.Member) or author == author.guild.owner:
         return
@@ -103,4 +111,4 @@ async def check_can_moderate(
     target_access = await get_access(services, target)
 
     if target_access >= author_access or target == author.guild.owner:
-        raise AthenaError("You can't do that to someone with the same access as you or higher.")
+        raise AthenaError(CANNOT_MODERATE_EQUALS)

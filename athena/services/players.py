@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from athena.constants import LEADERBOARD_SIZE, MAX_ELO, MAX_MATCHES_PLAYED
 from athena.database.connection import Database
-from athena.database.models import Player
-from athena.domain.elo import loss_change, win_change
+from athena.database.models import Match, MatchPlayer, Player
+from athena.domain.elo import loss_change
 from athena.domain.names import clean_player_name, mention
 from athena.errors import AthenaError
 from athena.services.lobbies import get_lobby
@@ -48,6 +48,22 @@ async def find_registered(
     return [players[user_id] for user_id in wanted]
 
 
+async def forget_results(session: AsyncSession, guild_id: int, user_id: int | None = None) -> None:
+    """Cut old matches loose from someone's stats, or everyone's, before those start over.
+
+    Undoing one of those matches later would otherwise change stats it never counted towards.
+    """
+    guild_matches = select(Match.id).where(Match.guild_id == guild_id)
+    query = (
+        update(MatchPlayer).where(MatchPlayer.match_id.in_(guild_matches)).values(elo_change=None)
+    )
+
+    if user_id is not None:
+        query = query.where(MatchPlayer.user_id == user_id)
+
+    await session.execute(query)
+
+
 def check_stat(stat: Stat, amount: int) -> None:
     lowest = -MAX_ELO if stat is Stat.ELO else 0
     highest = MAX_ELO if stat is Stat.ELO else MAX_MATCHES_PLAYED
@@ -63,6 +79,13 @@ class PlayerService:
     async def find(self, guild_id: int, user_id: int) -> Player | None:
         async with self._database.transaction() as session:
             return await session.get(Player, (guild_id, user_id))
+
+    async def user_ids(self, guild_id: int) -> list[int]:
+        """Everyone who's registered."""
+        query = select(Player.user_id).where(Player.guild_id == guild_id)
+
+        async with self._database.transaction() as session:
+            return list(await session.scalars(query))
 
     async def get(self, guild_id: int, user_id: int) -> Player:
         player = await self.find(guild_id, user_id)
@@ -88,6 +111,7 @@ class PlayerService:
         async with self._database.guild_transaction(guild_id) as session:
             [player] = await find_registered(session, guild_id, [user_id])
             await session.delete(player)
+            await forget_results(session, guild_id, user_id)
 
     async def rename(self, guild_id: int, user_id: int, name: str) -> Player:
         player_name = clean_player_name(name)
@@ -114,7 +138,7 @@ class PlayerService:
             players = await find_registered(session, guild_id, user_ids)
 
             for player in players:
-                player.elo += win_change(lobby.win_elo)
+                player.elo += lobby.win_elo
                 player.wins += 1
 
         return players
@@ -139,6 +163,7 @@ class PlayerService:
             player.elo = 0
             player.wins = 0
             player.losses = 0
+            await forget_results(session, guild_id, user_id)
 
         return player
 
@@ -151,6 +176,7 @@ class PlayerService:
 
         async with self._database.guild_transaction(guild_id) as session:
             await session.execute(reset_query)
+            await forget_results(session, guild_id)
             return list(await session.scalars(players_query))
 
     async def leaderboard(self, guild_id: int) -> list[Player]:

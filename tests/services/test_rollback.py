@@ -29,7 +29,7 @@ async def test_rollback_only_touches_wins(ready: Services) -> None:
     assert await get_record(ready, 1) == (-LOSS_ELO, 0, 1)
     assert await get_record(ready, 3) == (WIN_ELO, 1, 0)
 
-    with pytest.raises(AthenaError, match="is rolled back, not finished"):
+    with pytest.raises(AthenaError, match="was rolled back, so you can't undo it"):
         await ready.matches.undo(GUILD, won.number)
 
     again = await ready.matches.rollback(GUILD, 1)

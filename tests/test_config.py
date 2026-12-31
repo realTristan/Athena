@@ -105,3 +105,17 @@ def test_login_without_tls_is_local_only(host: str, allowed: bool) -> None:
     url = make_url(f"mysql+asyncmy://user:password@{host}:3306/athena")
 
     assert connect_options(url) == {"allow_public_key_retrieval": allowed}
+
+
+@pytest.mark.parametrize("url", ["nonsense", "postgresql://user:hunter2@localhost/athena"])
+def test_wrong_database_url_is_named_but_not_shown(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    monkeypatch.setenv("ATHENA_DISCORD_TOKEN", TOKEN)
+    monkeypatch.setenv("ATHENA_DATABASE_URL", url)
+
+    with pytest.raises(SystemExit) as stopped:
+        load_config()
+
+    assert "ATHENA_DATABASE_URL" in str(stopped.value)
+    assert url not in str(stopped.value)

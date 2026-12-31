@@ -67,13 +67,15 @@ uv run --no-dev python -m athena
 
 1. Use `=modrole set @role` and `=adminrole set @role` to choose who runs things.
 2. Go to the channel you want to use and run `=lobby add`.
-3. Use `=lobby settings` to change the lobby, and `=addmap` to add maps.
+3. Use `=lobby settings` to change the lobby, and `=addmap` to add maps. Parties are off until you raise the party size there.
 4. Use `=lobby panel` if you want a message with Join and Leave buttons.
 5. Use `=settings` to pick a match log channel. Every new match gets posted there with buttons to report it.
 
+In `=settings` you can also limit registering to one channel, turn off self-renaming, and give every match its own text and voice channels.
+
 ## Commands
 
-Every command works with `=` or as a slash command, so `=join` and `/join` do the same thing. `<this>` is required and `[this]` is optional. `=help` shows the same list in Discord.
+Every command works with `=` or as a slash command, so `=join` and `/join` do the same thing. The only one that's different is `=reset @user`, which is `/reset player`. `<this>` is required and `[this]` is optional. `=help` shows the same list in Discord, along with the short versions like `=j` for `=join`.
 
 ### Players
 
@@ -108,7 +110,7 @@ Every command works with `=` or as a slash command, so `=join` and `/join` do th
 | --- | --- |
 | `=match report <number> <blue or orange>` | Report who won a match |
 | `=match cancel <number>` | Cancel a match |
-| `=match undo <number>` | Undo a report or a cancel |
+| `=match undo <number>` | Reopen a finished match and take back its elo |
 | `=replace <@old> <@new> <number>` | Swap a player in an ongoing match |
 | `=win <@users>` | Give players a win |
 | `=lose <@users>` | Give players a loss |
@@ -126,7 +128,7 @@ Every command works with `=` or as a slash command, so `=join` and `/join` do th
 | --- | --- |
 | `=settings` | Change the server's settings |
 | `=lobby add` | Turn this channel into a lobby |
-| `=lobby delete` | Stop this channel being a lobby |
+| `=lobby delete` | Stop using this channel as a lobby |
 | `=lobby settings` | Change this lobby's settings |
 | `=lobby panel` | Post a queue message with Join and Leave buttons |
 | `=addmap <name>` | Add a map to this lobby |
@@ -157,7 +159,7 @@ These need Discord's Administrator permission.
 
 - Queues and parties live in memory, so restarting Athena clears them. Matches, stats, bans and settings are saved.
 - Someone's stats are deleted when they leave the server.
-- Changing a lobby's elo only affects new matches. Undoing a match gives back exactly what it changed.
+- Changing a lobby's elo only affects new matches. Undoing a match takes back exactly what it changed, but it won't push anyone below zero if the lobby has negative elo turned off.
 
 ## Development
 
@@ -169,13 +171,14 @@ uv run mypy
 uv run pytest
 ```
 
-The tests need a local MySQL or MariaDB with a database called `athena_test`, and they wipe it. They won't run against anything that isn't local. By default they sign in as `athena` with the password `athena`. Set `ATHENA_TEST_DATABASE_URL` to use something else.
+The tests need a local MySQL or MariaDB with a database whose name starts with `athena_test`, and they wipe it. They won't run against anything that isn't local. By default they sign in as `athena` with the password `athena`. Set `ATHENA_TEST_DATABASE_URL` to use something else.
 
 | Folder | What's in it |
 | --- | --- |
 | `athena/domain` | The rules for queues, parties and elo |
 | `athena/database` | The tables and the connection |
 | `athena/services` | Everything the bot can do, without the Discord parts |
+| `athena/actions` | What happens on Discord after a change, like nicknames, roles and match channels |
 | `athena/ui` | Embeds, buttons and menus |
 | `athena/cogs` | The commands |
 

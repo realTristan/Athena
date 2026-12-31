@@ -1,6 +1,6 @@
 import pytest
 
-from athena.domain.elo import apply_floor, loss_change, undo_change, win_change
+from athena.domain.elo import apply_floor, loss_change, undo_change
 
 
 @pytest.mark.parametrize(
@@ -33,7 +33,7 @@ def test_loss_only_takes_what_the_floor_allows(
 @pytest.mark.parametrize("elo", [0, 1, 2, 50])
 def test_undo_is_exact(elo: int, allow_negative: bool) -> None:
     loss = loss_change(elo, 2, allow_negative=allow_negative)
-    win = win_change(5)
+    win = 5
 
     assert undo_change(elo + loss, loss, allow_negative=allow_negative) == elo
     assert undo_change(elo + win, win, allow_negative=allow_negative) == elo

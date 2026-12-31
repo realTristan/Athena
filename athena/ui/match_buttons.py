@@ -7,9 +7,10 @@ from typing import Any, Self
 import discord
 
 from athena.access import check_access
+from athena.actions.match_results import cancel_match, report_match
 from athena.database.models import Match
-from athena.domain.enums import Access, TeamColour
-from athena.match_actions import cancel_match, report_match
+from athena.domain.enums import Access, MatchStatus, TeamColour
+from athena.errors import AthenaError
 from athena.services.container import Services
 from athena.ui.interaction_errors import member_of, reply_to_error
 from athena.ui.match_embeds import match_embed
@@ -45,7 +46,7 @@ async def finish_match(
 
 class MatchButton(
     discord.ui.DynamicItem[discord.ui.Button[Any]],
-    template=r"athena:match:(?P<action>blue|orange|cancel):(?P<number>\d+)",
+    template=rf"athena:match:(?P<action>{'|'.join(MatchAction)}):(?P<number>\d+)",
 ):
     def __init__(self, action: MatchAction, number: int) -> None:
         super().__init__(
@@ -81,9 +82,16 @@ class MatchButton(
         member = member_of(interaction)
 
         await check_access(services, member, Access.MOD)
-        match = await finish_match(services, member.guild, self.action, self.number)
 
-        await interaction.edit_original_response(embed=match_embed(match), view=None)
+        try:
+            match = await finish_match(services, member.guild, self.action, self.number)
+        except AthenaError as error:
+            # A command probably finished it already, so this message is out of date.
+            match = await services.matches.get(member.guild.id, self.number)
+            await reply_to_error(interaction, error)
+
+        view = match_buttons(match.number) if match.status is MatchStatus.ONGOING else None
+        await interaction.edit_original_response(embed=match_embed(match), view=view)
 
 
 def match_buttons(number: int) -> discord.ui.View:

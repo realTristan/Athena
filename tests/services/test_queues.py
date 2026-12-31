@@ -59,7 +59,7 @@ async def test_full_flow_with_team_and_map_picks(ready: Services) -> None:
     assert match.status is MatchStatus.ONGOING
     assert match.map_name == "Mirage"
     assert (match.win_elo, match.loss_elo) == (WIN_ELO, LOSS_ELO)
-    assert sorted(match.players, key=lambda spot: spot.user_id)[0].elo_change == 0
+    assert sorted(match.players, key=lambda spot: spot.user_id)[0].elo_change is None
     assert shown.queue.everyone == []
 
 

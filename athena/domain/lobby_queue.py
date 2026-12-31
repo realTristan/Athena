@@ -4,10 +4,10 @@ import random
 from dataclasses import dataclass, field
 
 from athena.domain.enums import QueuePhase, TeamColour
-from athena.domain.names import find_name, mention
+from athena.domain.names import mention, search_name
 from athena.errors import AthenaError
 
-NOT_QUEUEING = "The queue's locked while teams are being made."
+NOT_QUEUEING = "The queue's locked while the match is being set up."
 NOT_PICKING_TEAMS = "It's not time to pick players."
 NOT_PICKING_MAP = "It's not time to pick a map."
 NOT_YOUR_PICK = "It's not your turn to pick."
@@ -129,7 +129,7 @@ class LobbyQueue:
         if captain_id != self.blue[0]:
             raise AthenaError(NOT_BLUE_CAPTAIN)
 
-        chosen = find_name(map_name, list(self.rules.maps))
+        chosen = search_name(map_name, list(self.rules.maps))
 
         if chosen is None:
             raise AthenaError(MAP_NOT_IN_POOL)

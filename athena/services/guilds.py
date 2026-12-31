@@ -1,14 +1,16 @@
 """Server settings and elo roles."""
 
-from typing import Unpack
+from typing import TypedDict, Unpack
 
 from sqlalchemy import delete, func, select
-from typing_extensions import TypedDict
 
 from athena.constants import MAX_ELO, MAX_ELO_ROLES_PER_GUILD
 from athena.database.connection import Database
 from athena.database.models import EloRole, GuildSettings
 from athena.errors import AthenaError
+
+ALREADY_ELO_ROLE = "That's already an elo role."
+NOT_ELO_ROLE = "That's not an elo role."
 
 
 class SettingsChanges(TypedDict, total=False):
@@ -61,7 +63,7 @@ class GuildService:
 
         async with self._database.guild_transaction(guild_id) as session:
             if await session.get(EloRole, (guild_id, role_id)) is not None:
-                raise AthenaError("That's already an elo role.")
+                raise AthenaError(ALREADY_ELO_ROLE)
 
             count_query = select(func.count()).where(EloRole.guild_id == guild_id)
             role_count = await session.scalar(count_query) or 0
@@ -76,7 +78,7 @@ class GuildService:
             elo_role = await session.get(EloRole, (guild_id, role_id))
 
             if elo_role is None:
-                raise AthenaError("That's not an elo role.")
+                raise AthenaError(NOT_ELO_ROLE)
 
             await session.delete(elo_role)
 

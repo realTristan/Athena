@@ -61,7 +61,8 @@ async def run(cog: Any, name: str, ctx: MagicMock, /, *args: Any, **kwargs: Any)
 # Players
 
 
-async def test_register_defaults_to_the_display_name(services: Services, member: MagicMock) -> None:
+async def test_register_defaults_to_the_discord_name(services: Services, member: MagicMock) -> None:
+    member.display_name = "Player 1 [35]"
     role = make_role(50)
     member.guild.get_role.side_effect = {50: role}.get
     await services.guilds.update(GUILD_ID, register_role_id=50)
@@ -89,6 +90,27 @@ async def test_register_channel(services: Services, member: MagicMock, admin: Ma
     await run(cog, "register", allowed_ctx, name="Two words")
 
     assert (await services.players.get(GUILD_ID, USER_ID)).name == "Two words"
+
+
+async def test_register_without_a_global_name(services: Services, member: MagicMock) -> None:
+    member.global_name = None
+    ctx = make_context(services, member)
+
+    assert "**player1**" in await run(PlayersCog(ctx.bot), "register", ctx)
+
+
+async def test_names_cannot_be_mentions(services: Services, member: MagicMock) -> None:
+    ctx = make_context(services, member)
+    cog = PlayersCog(ctx.bot)
+
+    with pytest.raises(AthenaError, match="=forceregister"):
+        await run(cog, "register", ctx, name="<@2> Bob")
+
+    assert await services.players.find(GUILD_ID, USER_ID) is None
+    await run(cog, "register", ctx, name="Old")
+
+    with pytest.raises(AthenaError, match="=forcerename"):
+        await run(cog, "rename", ctx, name="<@!2> Bob")
 
 
 async def test_forceregister_refuses_bots(
@@ -127,7 +149,7 @@ async def test_unregister_leaves_the_queue(
     await services.queues.join(GUILD_ID, LOBBY_ID, USER_ID)
     ctx = make_context(services, admin)
 
-    await run(PlayersCog(ctx.bot), "unregister", ctx, member)
+    await run(PlayersCog(ctx.bot), "unregister", ctx, MagicMock(spec=discord.User, id=USER_ID))
 
     assert (await services.queues.show(GUILD_ID, LOBBY_ID)).queue.everyone == []
 
@@ -194,6 +216,7 @@ async def test_ban_and_unban(services: Services, admin: MagicMock, member: Magic
     shown_end = int(reply.split("<t:")[1].split(">")[0].split(":")[0])
     assert shown_end == pytest.approx(expected_end.timestamp(), abs=5)
     assert "Being rude" in reply
+    assert f"**Banned by:** {admin.mention}" in reply
     assert (await services.queues.show(GUILD_ID, LOBBY_ID)).queue.everyone == []
 
     await run(cog, "unban", ctx, member)
@@ -278,7 +301,7 @@ async def test_settings_menu(services: Services, admin: MagicMock, guild: MagicM
     settings = await services.guilds.settings(GUILD_ID)
     assert settings.register_channel_id == settings.match_log_channel_id == 300
     assert (settings.self_rename, settings.match_channels) == (False, True)
-    assert view.self_rename.label == "Self rename: Off"
+    assert view.self_rename.label == "Self-renaming: Off"
     assert [value.id for value in view.register_channel.default_values] == [300]
 
     view.register_channel._values = []
@@ -331,10 +354,13 @@ async def test_lobby_commands(services: Services, admin: MagicMock) -> None:
     assert "(2/10)" in await run(cog, "add", ctx)
     assert await run(cog, "show", ctx) == f"<#{LOBBY_ID}>"
     assert "**Queue size:** 10" in await run(cog, "info", ctx)
+    assert "**Maps:** None" in await run(cog, "info", ctx)
 
     assert "any maps" in await run(cog, "maps", ctx)
     await run(cog, "addmap", ctx, name="Dust 2")
     assert await run(cog, "maps", ctx) == "Dust 2"
+    await run(cog, "addmap", ctx, name="de_mirage")
+    assert "**Maps:** Dust 2, de\\_mirage" in await run(cog, "info", ctx)
     await run(cog, "delmap", ctx, name="dust 2")
 
     await run(cog, "panel", ctx)
@@ -344,6 +370,18 @@ async def test_lobby_commands(services: Services, admin: MagicMock) -> None:
 
     with pytest.raises(AthenaError, match="isn't a lobby"):
         await run(cog, "info", ctx)
+
+
+async def test_threads_cannot_be_lobbies(
+    services: Services, admin: MagicMock, guild: MagicMock
+) -> None:
+    thread = add_channel(guild, 700, discord.Thread)
+    ctx = make_context(services, admin, channel_id=thread.id)
+
+    with pytest.raises(AthenaError, match="not a thread"):
+        await run(LobbiesCog(ctx.bot), "add", ctx)
+
+    assert await services.lobbies.all(GUILD_ID) == []
 
 
 @pytest.fixture

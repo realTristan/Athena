@@ -11,11 +11,6 @@ def apply_floor(elo: int, *, allow_negative: bool) -> int:
     return max(elo, LOWEST_ELO_WITHOUT_NEGATIVES)
 
 
-def win_change(win_elo: int) -> int:
-    """How much elo a win gives."""
-    return win_elo
-
-
 def loss_change(current_elo: int, loss_elo: int, *, allow_negative: bool) -> int:
     """How much elo a loss really takes, as zero or a negative number.
 

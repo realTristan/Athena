@@ -15,8 +15,22 @@ def command_usage(command: AnyCommand, prefix: str) -> str:
     return f"{prefix}{command.qualified_name} {command.signature}".rstrip()
 
 
+def alias_text(command: AnyCommand, prefix: str) -> str:
+    """For example ` (or `=del`, `=remove`)`, or nothing if there aren't any."""
+    if not command.aliases:
+        return ""
+
+    group = f"{command.full_parent_name} ".lstrip()
+    aliases = ", ".join(f"`{prefix}{group}{alias}`" for alias in command.aliases)
+
+    return f" (or {aliases})"
+
+
 def usage_line(command: AnyCommand, prefix: str) -> str:
-    return f"`{command_usage(command, prefix)}` {command.description}"
+    usage = command_usage(command, prefix)
+    aliases = alias_text(command, prefix)
+
+    return f"`{usage}`{aliases} {command.description}"
 
 
 async def send_group_usage(ctx: GuildContext) -> None:

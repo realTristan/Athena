@@ -204,6 +204,20 @@ async def test_new_commands_show_up_in_help(bot: AthenaBot) -> None:
     assert "`=brandnew` Do something new" in player_page.text
 
 
+async def test_help_shows_aliases(bot: AthenaBot) -> None:
+    text = "\n".join(page.text for page in build_pages(bot.walk_commands(), "="))
+
+    assert "`=join` (or `=j`) Join the queue" in text
+    assert "(or `=lobby del`, `=lobby remove`)" in text
+
+
+async def test_several_suggestions(bot: AthenaBot, player: MagicMock) -> None:
+    send = await run_prefix(bot, player, "=ddmap")
+
+    expected = "That's not a command. Did you mean `=addmap` or `=delmap`?"
+    assert sent_embed(send).description == expected
+
+
 def test_long_help_is_split() -> None:
     texts = split_lines(["x" * 100] * 100)
 

@@ -1,12 +1,24 @@
 """Player, map and nickname text."""
 
+from datetime import UTC, datetime
+
 from athena.constants import MAX_MAP_NAME_LENGTH, MAX_NAME_LENGTH, MAX_NICKNAME_LENGTH
 from athena.errors import AthenaError
 
 
+def without_quotes(text: str) -> str:
+    """Turn `"Big Bob"` into `Big Bob`. A single quote mark is part of the name."""
+    is_quoted = len(text) > 1 and text.startswith('"') and text.endswith('"')
+
+    if is_quoted:
+        return text[1:-1]
+
+    return text
+
+
 def clean_text(text: str, *, what: str, max_length: int) -> str:
-    """Collapse whitespace and check the length."""
-    cleaned = " ".join(text.split())
+    """Drop extra spaces and any quotes around the text, then check the length."""
+    cleaned = " ".join(without_quotes(text.strip()).split())
 
     if not cleaned:
         raise AthenaError(f"The {what} can't be empty.")
@@ -41,9 +53,38 @@ def find_name(wanted: str, names: list[str]) -> str | None:
     return None
 
 
+def search_name(wanted: str, names: list[str]) -> str | None:
+    """Find a name from all of it, or from a part that only fits one name."""
+    exact = find_name(wanted, names)
+
+    if exact is not None:
+        return exact
+
+    folded = " ".join(wanted.split()).casefold()
+    matches = [name for name in names if folded in name.casefold()]
+
+    if len(matches) != 1:
+        return None
+
+    return matches[0]
+
+
 def mention(user_id: int) -> str:
     """Text that Discord shows as the user's name."""
     return f"<@{user_id}>"
+
+
+def channel_mention(channel_id: int) -> str:
+    return f"<#{channel_id}>"
+
+
+def role_mention(role_id: int) -> str:
+    return f"<@&{role_id}>"
+
+
+def relative_time(moment: datetime) -> str:
+    """Text that Discord shows as "in 3 hours". The time has to be UTC without a timezone."""
+    return f"<t:{int(moment.replace(tzinfo=UTC).timestamp())}:R>"
 
 
 def nickname_for(name: str, elo: int) -> str:

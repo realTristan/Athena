@@ -7,6 +7,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from athena.access import requires
+from athena.actions.members import sync_players
 from athena.bot import AthenaBot
 from athena.constants import MAX_ELO, MAX_MATCHES_PLAYED, MAX_QUEUE_SIZE
 from athena.context import GuildContext
@@ -14,7 +15,6 @@ from athena.database.models import Player
 from athena.domain.enums import Access
 from athena.domain.names import mention
 from athena.errors import AthenaError
-from athena.members import sync_players
 from athena.services.players import Stat
 from athena.ui.embeds import success_embed
 from athena.ui.player_embeds import leaderboard_embed, stats_embed
@@ -46,7 +46,6 @@ def new_elo_lines(players: Sequence[Player]) -> str:
 
 class StatsCog(commands.Cog):
     def __init__(self, bot: AthenaBot) -> None:
-        self.bot = bot
         self.services = bot.services
 
     @commands.hybrid_command(description="Show your stats, or someone else's")
@@ -108,7 +107,7 @@ class StatsCog(commands.Cog):
     ) -> None:
         await self._set_stat(ctx, user, Stat.ELO, amount)
 
-    @set_stats.command(name="wins", description="Set a player's wins")
+    @set_stats.command(name="wins", aliases=["win"], description="Set a player's wins")
     @app_commands.describe(user="Whose wins to set", amount="Their new number of wins")
     @requires(Access.ADMIN)
     async def set_wins(
@@ -119,7 +118,7 @@ class StatsCog(commands.Cog):
     ) -> None:
         await self._set_stat(ctx, user, Stat.WINS, amount)
 
-    @set_stats.command(name="losses", description="Set a player's losses")
+    @set_stats.command(name="losses", aliases=["lose", "loss"], description="Set a player's losses")
     @app_commands.describe(user="Whose losses to set", amount="Their new number of losses")
     @requires(Access.ADMIN)
     async def set_losses(

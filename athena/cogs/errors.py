@@ -9,6 +9,7 @@ from discord.ext import commands
 
 from athena.bot import AthenaBot
 from athena.context import GuildContext
+from athena.discord_errors import DISCORD_ERRORS
 from athena.errors import AthenaError
 from athena.ui.embeds import error_embed
 from athena.ui.interaction_errors import SERVER_ONLY, UNEXPECTED_ERROR, reply_to_error
@@ -27,6 +28,7 @@ WRAPPERS = (
 )
 
 OUTDATED_COMMAND = "That command just changed. Restart Discord, then try again."
+BAD_ARGUMENT = "One of those didn't work. If it's a player, they might've left."
 
 FIXED_MESSAGES: dict[type[BaseException], str] = {
     commands.MemberNotFound: "I can't find that user in this server.",
@@ -34,7 +36,7 @@ FIXED_MESSAGES: dict[type[BaseException], str] = {
     commands.RoleNotFound: "I can't find that role.",
     commands.ChannelNotFound: "I can't find that channel.",
     commands.NoPrivateMessage: SERVER_ONLY,
-    app_commands.TransformerError: "I can't use one of those. If it's a user, they may have left.",
+    app_commands.TransformerError: BAD_ARGUMENT,
     app_commands.CommandSignatureMismatch: OUTDATED_COMMAND,
     app_commands.CommandNotFound: OUTDATED_COMMAND,
 }
@@ -138,13 +140,13 @@ class ErrorsCog(commands.Cog):
         if not matches:
             return
 
-        suggestions = ", ".join(f"`{self.bot.prefix}{name}`" for name in matches)
+        suggestions = " or ".join(f"`{self.bot.prefix}{name}`" for name in matches)
         await self._reply(ctx, f"That's not a command. Did you mean {suggestions}?")
 
     async def _reply(self, ctx: GuildContext, message: str) -> None:
         try:
             await ctx.send(embed=error_embed(message), ephemeral=True)
-        except discord.DiscordException as error:
+        except DISCORD_ERRORS as error:
             logger.info("Couldn't reply with an error: %s", error)
 
 

@@ -15,7 +15,6 @@ from athena.services.match_results import apply_result, revert_results
 from athena.services.players import find_players, find_registered
 
 FIRST_MATCH_NUMBER = 1
-UNDOABLE_STATUSES = (MatchStatus.REPORTED, MatchStatus.CANCELLED)
 
 
 @dataclass(frozen=True)
@@ -49,6 +48,14 @@ async def find_match(session: AsyncSession, guild_id: int, number: int) -> Match
 def check_ongoing(match: Match) -> None:
     if match.status is not MatchStatus.ONGOING:
         raise AthenaError(f"Match #{match.number} is already {match.status.label.lower()}.")
+
+
+def check_undoable(match: Match) -> None:
+    if match.status is MatchStatus.ONGOING:
+        raise AthenaError(f"Match #{match.number} isn't finished yet.")
+
+    if match.status is MatchStatus.ROLLED_BACK:
+        raise AthenaError(f"Match #{match.number} was rolled back, so you can't undo it.")
 
 
 def match_players(blue: Sequence[int], orange: Sequence[int]) -> list[MatchPlayer]:
@@ -155,9 +162,7 @@ class MatchService:
         async with self._database.guild_transaction(guild_id) as session:
             match = await find_match(session, guild_id, number)
 
-            if match.status not in UNDOABLE_STATUSES:
-                raise AthenaError(f"Match #{number} is {match.status.label.lower()}, not finished.")
-
+            check_undoable(match)
             players: dict[int, Player] = {}
 
             if match.status is MatchStatus.REPORTED:

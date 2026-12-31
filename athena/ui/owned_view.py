@@ -7,6 +7,7 @@ import discord
 from discord import ui
 
 from athena.access import check_access
+from athena.discord_errors import DISCORD_ERRORS
 from athena.domain.enums import Access
 from athena.errors import AthenaError
 from athena.services.container import Services
@@ -32,7 +33,7 @@ class TimedView(ui.View):
 
         try:
             await self.message.edit(view=self)
-        except discord.HTTPException as error:
+        except DISCORD_ERRORS as error:
             logger.info("Couldn't disable an old menu: %s", error)
 
     async def on_error(

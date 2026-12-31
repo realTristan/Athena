@@ -1,27 +1,38 @@
 """Registering and renaming."""
 
+import re
+
 import discord
 from discord import app_commands
 from discord.ext import commands
 from discord.utils import escape_markdown
 
 from athena.access import get_access, requires
+from athena.actions.members import drop_from_games, give_role, sync_players
 from athena.bot import AthenaBot
 from athena.context import GuildContext
 from athena.database.models import GuildSettings
 from athena.domain.enums import Access
-from athena.domain.names import default_player_name
+from athena.domain.names import channel_mention, default_player_name
 from athena.errors import AthenaError
-from athena.members import drop_from_games, give_role, sync_players
 from athena.ui.embeds import success_embed
 
 RENAMING_IS_OFF = "Renaming yourself is turned off here. Ask a mod to do it."
 BOTS_CANNOT_REGISTER = "Bots can't register."
 
+USER_OR_ROLE_MENTION = re.compile(r"<@[!&]?\d+>")
+
+
+def check_no_mention(name: str, other_command: str) -> None:
+    """Catch `=register @user`, which would register the author with that as their name."""
+    if USER_OR_ROLE_MENTION.search(name):
+        raise AthenaError(
+            f"That one's only for yourself. Use `{other_command} @user name` for someone else."
+        )
+
 
 class PlayersCog(commands.Cog):
     def __init__(self, bot: AthenaBot) -> None:
-        self.bot = bot
         self.services = bot.services
 
     @commands.hybrid_command(aliases=["reg"], description="Register so you can play")
@@ -30,6 +41,9 @@ class PlayersCog(commands.Cog):
     async def register(self, ctx: GuildContext, *, name: str | None = None) -> None:
         settings = await self.services.guilds.settings(ctx.guild.id)
         await self._check_register_channel(ctx, settings)
+
+        if name is not None:
+            check_no_mention(name, f"{ctx.bot.prefix}forceregister")
 
         await self._register(ctx, settings, ctx.author, name)
 
@@ -45,11 +59,11 @@ class PlayersCog(commands.Cog):
         await self._register(ctx, settings, user, name)
 
     @commands.hybrid_command(
-        aliases=["unreg"], description="Unregister a user and delete their stats"
+        aliases=["unreg"], description="Unregister a player and delete their stats"
     )
     @app_commands.describe(user="Who to unregister")
     @requires(Access.ADMIN)
-    async def unregister(self, ctx: GuildContext, user: discord.Member) -> None:
+    async def unregister(self, ctx: GuildContext, user: discord.User) -> None:
         await self.services.players.unregister(ctx.guild.id, user.id)
         await drop_from_games(self.services, ctx.guild.id, user.id)
 
@@ -60,6 +74,8 @@ class PlayersCog(commands.Cog):
     @requires(Access.PLAYER)
     async def rename(self, ctx: GuildContext, *, name: str) -> None:
         await self._check_can_rename(ctx)
+        check_no_mention(name, f"{ctx.bot.prefix}forcerename")
+
         await self._rename(ctx, ctx.author, name)
 
     @commands.hybrid_command(aliases=["fr"], description="Change someone else's name")
@@ -78,7 +94,7 @@ class PlayersCog(commands.Cog):
             return
 
         if not await self._is_mod(ctx.author):
-            raise AthenaError(f"You can only register in <#{channel_id}>.")
+            raise AthenaError(f"You can only register in {channel_mention(channel_id)}.")
 
     async def _check_can_rename(self, ctx: GuildContext) -> None:
         settings = await self.services.guilds.settings(ctx.guild.id)
@@ -98,7 +114,8 @@ class PlayersCog(commands.Cog):
 
         await ctx.defer()
 
-        player_name = name or default_player_name(member.display_name)
+        # Not the display name, because that can be an old nickname with the elo in it.
+        player_name = name or default_player_name(member.global_name or member.name)
         player = await self.services.players.register(ctx.guild.id, member.id, player_name)
 
         if settings.register_role_id is not None:

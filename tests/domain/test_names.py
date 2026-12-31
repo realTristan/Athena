@@ -8,6 +8,7 @@ from athena.domain.names import (
     find_name,
     mention,
     nickname_for,
+    search_name,
 )
 from athena.errors import AthenaError
 
@@ -78,3 +79,15 @@ def test_nickname_fits_and_keeps_the_elo(elo: int) -> None:
 
 def test_cut_nickname_has_no_double_space() -> None:
     assert nickname_for("a" * 21 + " bc", MAX_ELO) == "a" * 21 + f" [{MAX_ELO}]"
+
+
+@pytest.mark.parametrize(
+    ("wanted", "found"),
+    [("hav", "Haven"), ("BANK", "Bank"), ("ba", None), ("nope", None), ("", None)],
+)
+def test_search_name(wanted: str, found: str | None) -> None:
+    assert search_name(wanted, ["Haven", "Bank", "Bank Night"]) == found
+
+
+def test_quotes_around_a_name_are_dropped() -> None:
+    assert clean_player_name('"Big  Bob"') == "Big Bob"

@@ -1,14 +1,15 @@
 """Nickname and role updates, with stand-ins for Discord's objects."""
 
+import asyncio
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+import aiohttp
 import discord
 import pytest
 
-from athena.database.models import EloRole, Player
-from athena.members import (
+from athena.actions.members import (
     drop_from_games,
     give_role,
     sync_players,
@@ -16,6 +17,7 @@ from athena.members import (
     update_elo_roles,
     update_nickname,
 )
+from athena.database.models import EloRole, Player
 
 GUILD_ID = 1
 USER_ID = 10
@@ -90,11 +92,12 @@ async def test_elo_roles(elo: int, given: list[int], taken: list[int]) -> None:
     assert role_ids(member.remove_roles) == taken
 
 
-async def test_discord_refusing_is_not_an_error() -> None:
+@pytest.mark.parametrize("error", [refused(), aiohttp.ClientError(), TimeoutError()])
+async def test_discord_failing_is_not_an_error(error: Exception) -> None:
     member = make_member(roles=(LOW_ROLE,))
-    member.edit.side_effect = refused()
-    member.add_roles.side_effect = refused()
-    member.remove_roles.side_effect = refused()
+    member.edit.side_effect = error
+    member.add_roles.side_effect = error
+    member.remove_roles.side_effect = error
 
     await update_nickname(member, make_player())
     await give_role(member, HIGH_ROLE)
@@ -105,18 +108,74 @@ async def test_discord_refusing_is_not_an_error() -> None:
     member.remove_roles.assert_awaited_once()
 
 
-async def test_sync_skips_people_who_left() -> None:
-    member = make_member()
-    guild: Any = SimpleNamespace(id=GUILD_ID, get_member={USER_ID: member}.get)
+def make_services(find: AsyncMock) -> Any:
     elo_role = EloRole(guild_id=GUILD_ID, role_id=LOW_ROLE, elo_level=0)
-    services: Any = SimpleNamespace(
-        guilds=SimpleNamespace(elo_roles=AsyncMock(return_value=[elo_role]))
+
+    return SimpleNamespace(
+        guilds=SimpleNamespace(elo_roles=AsyncMock(return_value=[elo_role])),
+        players=SimpleNamespace(find=find),
     )
 
-    await sync_players(services, guild, [make_player(user_id=99), make_player()])
+
+def make_guild(member: Any) -> Any:
+    return SimpleNamespace(id=GUILD_ID, get_member={USER_ID: member}.get)
+
+
+async def test_sync_skips_people_who_left() -> None:
+    member = make_member()
+    services = make_services(AsyncMock(return_value=make_player()))
+
+    await sync_players(services, make_guild(member), [make_player(user_id=99), make_player()])
 
     member.edit.assert_awaited_once_with(nick="Sam [5]")
     assert role_ids(member.add_roles) == [LOW_ROLE]
+
+
+async def test_sync_uses_the_latest_stats() -> None:
+    member = make_member()
+    services = make_services(AsyncMock(return_value=make_player(elo=20)))
+
+    await sync_players(services, make_guild(member), [make_player(elo=0)])
+
+    member.edit.assert_awaited_once_with(nick="Sam [20]")
+
+
+async def test_sync_skips_unregistered_players() -> None:
+    member = make_member()
+    services = make_services(AsyncMock(return_value=None))
+
+    await sync_players(services, make_guild(member), [make_player()])
+
+    member.edit.assert_not_awaited()
+    member.add_roles.assert_not_awaited()
+
+
+async def test_an_older_sync_cannot_finish_last() -> None:
+    member = make_member()
+    guild = make_guild(member)
+    services = make_services(AsyncMock(side_effect=[make_player(elo=0), make_player(elo=5)]))
+    first_edit_started = asyncio.Event()
+    let_first_edit_finish = asyncio.Event()
+    finished: list[str] = []
+
+    async def edit(*, nick: str) -> None:
+        if nick == "Sam [0]":
+            first_edit_started.set()
+            await let_first_edit_finish.wait()
+
+        finished.append(nick)
+
+    member.edit.side_effect = edit
+
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(sync_players(services, guild, [make_player()]))
+        await first_edit_started.wait()
+
+        tasks.create_task(sync_players(services, guild, [make_player()]))
+        await asyncio.sleep(0.01)
+        let_first_edit_finish.set()
+
+    assert finished == ["Sam [0]", "Sam [5]"]
 
 
 async def test_drop_from_games_covers_queues_and_parties() -> None:

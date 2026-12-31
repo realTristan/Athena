@@ -5,6 +5,7 @@ from typing import Any
 
 import discord
 
+from athena.discord_errors import DISCORD_ERRORS
 from athena.errors import AthenaError
 from athena.ui.embeds import error_embed
 
@@ -38,5 +39,5 @@ async def reply_to_error(interaction: discord.Interaction[Any], error: Exception
             await interaction.followup.send(embed=embed, ephemeral=True)
         else:
             await interaction.response.send_message(embed=embed, ephemeral=True)
-    except discord.HTTPException as reply_error:
+    except DISCORD_ERRORS as reply_error:
         logger.info("Couldn't tell someone about an error: %s", reply_error)

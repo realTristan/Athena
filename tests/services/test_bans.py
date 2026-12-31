@@ -54,7 +54,10 @@ def test_utc_now_has_no_timezone() -> None:
 async def test_ban_keeps_someone_out_of_the_queue(ready: Services) -> None:
     await ban(ready, reason="  Rage   quit ")
 
-    with pytest.raises(AthenaError, match=r"<@1> is banned from the queue\. Reason: Rage quit"):
+    with pytest.raises(
+        AthenaError,
+        match=r"<@1> is banned from the queue\. The ban ends <t:\d+:R>\. Reason: Rage quit",
+    ):
         await ready.queues.join(GUILD, LOBBY, 1)
 
     await ready.bans.unban(GUILD, 1)

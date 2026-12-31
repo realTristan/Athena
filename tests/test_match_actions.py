@@ -5,12 +5,12 @@ from unittest.mock import MagicMock
 import discord
 import pytest
 
-from athena.cogs.matches import MAX_LISTED_ROLLBACKS, MatchCog, TeamConverter, rollback_text
+from athena.actions.match_channels import create_match_channels
+from athena.actions.match_results import cancel_match, report_match, undo_match
+from athena.cogs.matches import MAX_LISTED_ROLLBACKS, MatchesCog, TeamConverter, rollback_text
 from athena.database.models import Match
 from athena.domain.enums import MatchStatus, TeamColour
 from athena.errors import AthenaError
-from athena.match_actions import cancel_match, report_match, undo_match
-from athena.match_channels import create_match_channels
 from athena.services.container import Services
 from athena.ui.match_buttons import MatchAction, MatchButton, match_buttons
 from tests.fakes import (
@@ -50,8 +50,8 @@ def guild() -> MagicMock:
 
 
 @pytest.fixture
-def cog(services: Services) -> MatchCog:
-    return MatchCog(make_bot(services))
+def cog(services: Services) -> MatchesCog:
+    return MatchesCog(make_bot(services))
 
 
 async def start_match(services: Services) -> Match:
@@ -69,7 +69,7 @@ async def stored_match(services: Services) -> Match:
     return await services.matches.get(GUILD_ID, MATCH_NUMBER)
 
 
-async def test_report_command(services: Services, guild: MagicMock, cog: MatchCog) -> None:
+async def test_report_command(services: Services, guild: MagicMock, cog: MatchesCog) -> None:
     match = await start_match(services)
     category = add_category(guild)
     ctx = make_context(services, guild.get_member(MOD_ID))
@@ -90,7 +90,7 @@ async def test_report_command(services: Services, guild: MagicMock, cog: MatchCo
 
 
 async def test_report_from_a_deleted_match_channel(
-    services: Services, guild: MagicMock, cog: MatchCog
+    services: Services, guild: MagicMock, cog: MatchesCog
 ) -> None:
     await start_match(services)
     ctx = make_context(services, guild.get_member(MOD_ID))
@@ -142,8 +142,21 @@ async def test_undo_takes_the_elo_back(services: Services, guild: MagicMock) -> 
     assert player.elo == 0
 
 
+async def test_undo_command_brings_the_buttons_back(
+    services: Services, guild: MagicMock, cog: MatchesCog
+) -> None:
+    await start_match(services)
+    await report_match(services, guild, MATCH_NUMBER, TeamColour.BLUE)
+    ctx = make_context(services, guild.get_member(MOD_ID))
+
+    await cog.undo.callback(cog, ctx, MATCH_NUMBER)
+
+    buttons = ctx.send.await_args.kwargs["view"].children
+    assert [button.number for button in buttons] == [MATCH_NUMBER] * len(MatchAction)
+
+
 async def test_replace_updates_the_channels(
-    services: Services, guild: MagicMock, cog: MatchCog
+    services: Services, guild: MagicMock, cog: MatchesCog
 ) -> None:
     await start_match(services)
     category = add_category(guild)
@@ -160,7 +173,7 @@ async def test_replace_updates_the_channels(
         assert leaving not in overwrites
 
 
-async def test_rollback_command(services: Services, guild: MagicMock, cog: MatchCog) -> None:
+async def test_rollback_command(services: Services, guild: MagicMock, cog: MatchesCog) -> None:
     match = await start_match(services)
     await report_match(services, guild, MATCH_NUMBER, TeamColour.BLUE)
     cheater = guild.get_member(match.team(TeamColour.BLUE)[0])
@@ -180,7 +193,7 @@ def test_long_rollbacks_are_shortened() -> None:
     assert rollback_text(user, numbers).endswith("#50 and 3 more.")
 
 
-async def test_showing_matches(services: Services, guild: MagicMock, cog: MatchCog) -> None:
+async def test_showing_matches(services: Services, guild: MagicMock, cog: MatchesCog) -> None:
     ctx = make_context(services, guild.get_member(1), channel_id=LOBBY_ID)
 
     with pytest.raises(AthenaError, match="any matches"):
@@ -256,6 +269,21 @@ async def test_match_button_double_click_only_counts_once(
     player = await services.players.get(GUILD_ID, match.team(TeamColour.BLUE)[0])
     assert player.elo == 5
     assert "already reported" in (sent_embed(interaction.followup.send).description or "")
+
+
+async def test_button_on_an_outdated_message_updates_it(
+    services: Services, guild: MagicMock
+) -> None:
+    await start_match(services)
+    await cancel_match(services, guild, MATCH_NUMBER)
+    interaction = make_interaction(services, guild.get_member(MOD_ID))
+
+    await MatchButton(MatchAction.BLUE, MATCH_NUMBER).callback(interaction)
+
+    assert "already cancelled" in (sent_embed(interaction.followup.send).description or "")
+    assert interaction.followup.send.await_args.kwargs["ephemeral"] is True
+    assert field_value(sent_embed(interaction.edit_original_response), "Status") == "Cancelled"
+    assert interaction.edit_original_response.await_args.kwargs["view"] is None
 
 
 async def test_match_buttons_survive_a_restart() -> None:

@@ -1,4 +1,4 @@
-"""The queue panel, and the list of buttons that keep working after a restart."""
+"""The queue message with join and leave buttons, which keep working after a restart."""
 
 import re
 from enum import StrEnum
@@ -6,12 +6,10 @@ from typing import Any, Self
 
 import discord
 
-from athena.constants import DEFAULT_PREFIX
-from athena.match_announcements import announce_match
+from athena.actions.match_announcements import announce_match
 from athena.services.container import Services
 from athena.services.queues import QueueUpdate
 from athena.ui.interaction_errors import member_of, reply_to_error
-from athena.ui.match_buttons import MatchButton
 from athena.ui.queue_embeds import queue_embed
 
 
@@ -41,7 +39,7 @@ async def change_queue(
 
 class QueueButton(
     discord.ui.DynamicItem[discord.ui.Button[Any]],
-    template=r"athena:queue:(?P<action>join|leave):(?P<lobby_id>\d+)",
+    template=rf"athena:queue:(?P<action>{'|'.join(QueueAction)}):(?P<lobby_id>\d+)",
 ):
     def __init__(self, action: QueueAction, lobby_id: int) -> None:
         super().__init__(
@@ -89,9 +87,7 @@ class QueueButton(
         await interaction.edit_original_response(embed=embed, view=view)
 
 
-def queue_panel(
-    update: QueueUpdate, prefix: str = DEFAULT_PREFIX
-) -> tuple[discord.Embed, discord.ui.View]:
+def queue_panel(update: QueueUpdate, prefix: str) -> tuple[discord.Embed, discord.ui.View]:
     """The message people can queue from by clicking."""
     view = discord.ui.View(timeout=None)
 
@@ -99,6 +95,3 @@ def queue_panel(
         view.add_item(QueueButton(action, update.lobby.channel_id))
 
     return queue_embed(update, prefix), view
-
-
-PERSISTENT_BUTTONS = (QueueButton, MatchButton)

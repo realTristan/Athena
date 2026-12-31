@@ -1,11 +1,10 @@
 """Lobbies and their map pools."""
 
 from dataclasses import dataclass
-from typing import Unpack
+from typing import TypedDict, Unpack
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing_extensions import TypedDict
 
 from athena.constants import (
     MAX_ELO_PER_MATCH,
@@ -17,11 +16,16 @@ from athena.constants import (
 )
 from athena.database.connection import Database
 from athena.database.models import Lobby, LobbyMap
+from athena.domain.lobby_queue import MAP_NOT_IN_POOL
 from athena.domain.names import clean_map_name, find_name
 from athena.errors import AthenaError
 from athena.services.live_state import LiveState
 
 NOT_A_LOBBY = "This channel isn't a lobby."
+ALREADY_A_LOBBY = "This channel's already a lobby."
+QUEUE_NOT_EMPTY = "Clear the queue before you change its size."
+MAP_ALREADY_ADDED = "That map's already in the map pool."
+UNEVEN_QUEUE_SIZE = "Queue size has to be an even number, so the teams are fair."
 
 
 @dataclass(frozen=True)
@@ -38,7 +42,7 @@ class LobbyNumbers:
             raise AthenaError(f"Queue size has to be from {MIN_QUEUE_SIZE} to {MAX_QUEUE_SIZE}.")
 
         if self.queue_size % 2 != 0:
-            raise AthenaError("Queue size has to be an even number, so the teams are fair.")
+            raise AthenaError(UNEVEN_QUEUE_SIZE)
 
         if not MIN_PARTY_SIZE <= self.party_size <= self.queue_size:
             raise AthenaError(f"Party size has to be from {MIN_PARTY_SIZE} to the queue size.")
@@ -82,7 +86,7 @@ class LobbyService:
         """Turn a channel into a lobby. Returns how many the server has now."""
         async with self._database.guild_transaction(guild_id) as session:
             if await session.get(Lobby, channel_id) is not None:
-                raise AthenaError("This channel's already a lobby.")
+                raise AthenaError(ALREADY_A_LOBBY)
 
             count_query = select(func.count()).where(Lobby.guild_id == guild_id)
             lobby_count = await session.scalar(count_query) or 0
@@ -112,7 +116,7 @@ class LobbyService:
             lobby = await get_lobby(session, guild_id, channel_id)
 
             if numbers.queue_size != lobby.queue_size and state.queue(channel_id).everyone:
-                raise AthenaError("Clear the queue before you change its size.")
+                raise AthenaError(QUEUE_NOT_EMPTY)
 
             lobby.queue_size = numbers.queue_size
             lobby.party_size = numbers.party_size
@@ -139,7 +143,7 @@ class LobbyService:
             lobby = await get_lobby(session, guild_id, channel_id)
 
             if find_name(map_name, lobby.map_names) is not None:
-                raise AthenaError("That map's already in the pool.")
+                raise AthenaError(MAP_ALREADY_ADDED)
 
             if len(lobby.maps) >= MAX_MAPS_PER_LOBBY:
                 raise AthenaError(f"You can't have more than {MAX_MAPS_PER_LOBBY} maps.")
@@ -154,7 +158,7 @@ class LobbyService:
             map_name = find_name(name, lobby.map_names)
 
             if map_name is None:
-                raise AthenaError("That map isn't in the pool.")
+                raise AthenaError(MAP_NOT_IN_POOL)
 
             lobby.maps = [lobby_map for lobby_map in lobby.maps if lobby_map.name != map_name]
 

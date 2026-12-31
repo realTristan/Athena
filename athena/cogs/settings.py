@@ -14,6 +14,7 @@ from athena.ui.embeds import info_embed, success_embed
 from athena.ui.settings_views import SettingsView, role_text, settings_embed
 from athena.ui.usage import send_group_usage
 
+SET_ALIASES = ["add", "create"]
 SHOW_ALIASES = ["info"]
 DELETE_ALIASES = ["del", "remove", "reset"]
 
@@ -27,7 +28,6 @@ def check_staff_role(role: discord.Role) -> None:
 
 class SettingsCog(commands.Cog):
     def __init__(self, bot: AthenaBot) -> None:
-        self.bot = bot
         self.services = bot.services
 
     @commands.hybrid_command(aliases=["options", "sets"], description="Change the server settings")
@@ -45,7 +45,7 @@ class SettingsCog(commands.Cog):
     async def modrole(self, ctx: GuildContext) -> None:
         await send_group_usage(ctx)
 
-    @modrole.command(name="set", aliases=["add"], description="Set the mod role")
+    @modrole.command(name="set", aliases=SET_ALIASES, description="Set the mod role")
     @app_commands.describe(role="Who can use mod commands")
     @requires(Access.SERVER_ADMIN)
     async def set_modrole(self, ctx: GuildContext, role: discord.Role) -> None:
@@ -72,7 +72,7 @@ class SettingsCog(commands.Cog):
     async def adminrole(self, ctx: GuildContext) -> None:
         await send_group_usage(ctx)
 
-    @adminrole.command(name="set", aliases=["add"], description="Set the admin role")
+    @adminrole.command(name="set", aliases=SET_ALIASES, description="Set the admin role")
     @app_commands.describe(role="Who can use admin commands")
     @requires(Access.SERVER_ADMIN)
     async def set_adminrole(self, ctx: GuildContext, role: discord.Role) -> None:
@@ -101,7 +101,7 @@ class SettingsCog(commands.Cog):
     async def regrole(self, ctx: GuildContext) -> None:
         await send_group_usage(ctx)
 
-    @regrole.command(name="set", aliases=["add"], description="Set the register role")
+    @regrole.command(name="set", aliases=SET_ALIASES, description="Set the register role")
     @app_commands.describe(role="The role to give to new players")
     @requires(Access.SERVER_ADMIN)
     async def set_regrole(self, ctx: GuildContext, role: discord.Role) -> None:

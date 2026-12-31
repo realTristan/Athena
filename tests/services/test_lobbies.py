@@ -132,14 +132,14 @@ async def test_maps(ready: Services) -> None:
     assert await ready.lobbies.add_map(GUILD, LOBBY, "  Dust   II ") == "Dust II"
     await ready.lobbies.add_map(GUILD, LOBBY, SQL_NAME)
 
-    with pytest.raises(AthenaError, match="already in the pool"):
+    with pytest.raises(AthenaError, match="already in the map pool"):
         await ready.lobbies.add_map(GUILD, LOBBY, "dust ii")
 
     assert set((await ready.lobbies.get(GUILD, LOBBY)).map_names) == {"Dust II", SQL_NAME}
     assert await ready.lobbies.remove_map(GUILD, LOBBY, "DUST II") == "Dust II"
     assert (await ready.lobbies.get(GUILD, LOBBY)).map_names == [SQL_NAME]
 
-    with pytest.raises(AthenaError, match="isn't in the pool"):
+    with pytest.raises(AthenaError, match="isn't in the map pool"):
         await ready.lobbies.remove_map(GUILD, LOBBY, "Dust II")
 
 

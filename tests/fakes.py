@@ -64,7 +64,9 @@ def make_member(
     member.roles = list(roles)
     member.bot = bot
     member.nick = None
-    member.display_name = f"Player {user_id}"
+    member.name = f"player{user_id}"
+    member.global_name = f"Player {user_id}"
+    member.display_name = member.global_name
     member.mention = f"<@{user_id}>"
     member.guild_permissions = discord.Permissions(administrator=administrator)
 

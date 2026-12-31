@@ -4,22 +4,29 @@ from typing import Any, Unpack
 
 import discord
 from discord import ui
+from discord.utils import escape_markdown
 
 from athena.database.models import Lobby
+from athena.domain.names import channel_mention
 from athena.errors import AthenaError
 from athena.services.container import Services
 from athena.services.lobbies import LobbyNumbers, LobbySwitches
 from athena.ui.embeds import info_embed
 from athena.ui.interaction_errors import reply_to_error
 from athena.ui.owned_view import OwnedView, check_menu_access
-from athena.ui.settings_views import on_or_off, update_toggle
+from athena.ui.toggles import on_or_off, update_toggle
 
 MAX_NUMBER_LENGTH = 6
+NO_MAPS = "None"
+
+
+def map_list(lobby: Lobby) -> str:
+    return escape_markdown(", ".join(lobby.map_names)) or NO_MAPS
 
 
 def lobby_embed(lobby: Lobby) -> discord.Embed:
     lines = (
-        f"**Channel:** <#{lobby.channel_id}>",
+        f"**Channel:** {channel_mention(lobby.channel_id)}",
         f"**Queue size:** {lobby.queue_size}",
         f"**Party size:** {lobby.party_size}",
         f"**Win elo:** {lobby.win_elo}",
@@ -27,7 +34,7 @@ def lobby_embed(lobby: Lobby) -> discord.Embed:
         f"**Negative elo:** {on_or_off(lobby.negative_elo)}",
         f"**Team picking:** {on_or_off(lobby.pick_teams)}",
         f"**Map picking:** {on_or_off(lobby.pick_map)}",
-        f"**Maps:** {len(lobby.maps)}",
+        f"**Maps:** {map_list(lobby)}",
     )
 
     return info_embed("\n".join(lines), title="Lobby settings")

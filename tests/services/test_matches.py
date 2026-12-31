@@ -29,7 +29,6 @@ async def test_teams_keep_their_order(ready: Services) -> None:
 
     assert match.team(TeamColour.BLUE) == [4, 1]
     assert match.team(TeamColour.ORANGE) == [3, 2]
-    assert match.winning_team == []
 
 
 async def test_numbering_in_parallel(ready: Services) -> None:
@@ -79,7 +78,6 @@ async def test_report(
     match = await report_new_match(ready, winner)
 
     assert match.status is MatchStatus.REPORTED
-    assert match.winning_team == winners
 
     for user_id in winners:
         assert await get_record(ready, user_id) == (WIN_ELO, 1, 0)

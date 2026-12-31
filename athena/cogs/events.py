@@ -1,13 +1,10 @@
 """Reacting to things that change in Discord."""
 
-from contextlib import suppress
-
 import discord
 from discord.ext import commands
 
+from athena.actions.cleanup import clean_up_guilds, forget_channel, forget_member
 from athena.bot import AthenaBot
-from athena.errors import AthenaError
-from athena.members import drop_from_games
 
 
 def presence_text(server_count: int) -> str:
@@ -23,6 +20,7 @@ class EventsCog(commands.Cog):
     @commands.Cog.listener()
     async def on_ready(self) -> None:
         await self._update_presence()
+        await clean_up_guilds(self.bot, self.services)
 
     @commands.Cog.listener()
     async def on_guild_join(self, _: discord.Guild) -> None:
@@ -34,11 +32,7 @@ class EventsCog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_raw_member_remove(self, payload: discord.RawMemberRemoveEvent) -> None:
-        """Leaving the server deletes a player's stats."""
-        with suppress(AthenaError):
-            await self.services.players.unregister(payload.guild_id, payload.user.id)
-
-        await drop_from_games(self.services, payload.guild_id, payload.user.id)
+        await forget_member(self.services, payload.guild_id, payload.user.id)
 
     @commands.Cog.listener()
     async def on_guild_role_delete(self, role: discord.Role) -> None:
@@ -46,10 +40,7 @@ class EventsCog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_channel_delete(self, channel: discord.abc.GuildChannel) -> None:
-        await self.services.guilds.forget_channel(channel.guild.id, channel.id)
-
-        with suppress(AthenaError):
-            await self.services.lobbies.delete(channel.guild.id, channel.id)
+        await forget_channel(self.services, channel.guild.id, channel.id)
 
     async def _update_presence(self) -> None:
         activity = discord.Activity(

@@ -37,7 +37,3 @@ class Access(IntEnum):
     MOD = 1
     ADMIN = 2
     SERVER_ADMIN = 3
-
-    @property
-    def label(self) -> str:
-        return self.name.replace("_", " ").capitalize()

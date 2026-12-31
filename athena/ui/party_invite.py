@@ -5,6 +5,7 @@ from typing import Any
 
 import discord
 
+from athena.discord_errors import DISCORD_ERRORS
 from athena.errors import AthenaError
 from athena.services.container import Services
 from athena.ui.embeds import error_embed, info_embed, success_embed
@@ -62,7 +63,7 @@ class PartyInvite(TimedView):
 
         try:
             await self.message.edit(embed=embed, view=self)
-        except discord.HTTPException as error:
+        except DISCORD_ERRORS as error:
             logger.info("Couldn't mark a party invite as expired: %s", error)
 
     @discord.ui.button(label="Accept", style=discord.ButtonStyle.success)

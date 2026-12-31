@@ -10,7 +10,8 @@ from athena.config import Config
 from athena.context import GuildContext
 from athena.database.connection import Database
 from athena.services.container import build_services
-from athena.ui.buttons import PERSISTENT_BUTTONS
+from athena.ui.match_buttons import MatchButton
+from athena.ui.queue_panel import QueueButton
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,8 @@ EXTENSIONS = (
     "athena.cogs.settings",
     "athena.cogs.stats",
 )
+
+PERSISTENT_BUTTONS = (QueueButton, MatchButton)
 
 COMMANDS_PER_COOLDOWN = 1
 COOLDOWN_SECONDS = 1.0

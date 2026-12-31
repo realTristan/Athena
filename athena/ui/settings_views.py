@@ -6,37 +6,23 @@ import discord
 from discord import ui
 
 from athena.database.models import GuildSettings
+from athena.domain.names import channel_mention, role_mention
 from athena.services.container import Services
 from athena.services.guilds import SettingsChanges
 from athena.ui.embeds import info_embed
 from athena.ui.owned_view import OwnedView
+from athena.ui.toggles import on_or_off, update_toggle
 
 TITLE = "Server settings"
 NOT_SET = "Not set"
-ON = "On"
-OFF = "Off"
-
-
-def on_or_off(value: bool) -> str:
-    return ON if value else OFF
-
-
-def toggle_style(value: bool) -> discord.ButtonStyle:
-    return discord.ButtonStyle.green if value else discord.ButtonStyle.grey
-
-
-def update_toggle(button: ui.Button[Any], name: str, value: bool) -> None:
-    """Make a button show whether its setting is on."""
-    button.label = f"{name}: {on_or_off(value)}"
-    button.style = toggle_style(value)
 
 
 def role_text(role_id: int | None) -> str:
-    return NOT_SET if role_id is None else f"<@&{role_id}>"
+    return NOT_SET if role_id is None else role_mention(role_id)
 
 
 def channel_text(channel_id: int | None) -> str:
-    return NOT_SET if channel_id is None else f"<#{channel_id}>"
+    return NOT_SET if channel_id is None else channel_mention(channel_id)
 
 
 def settings_embed(settings: GuildSettings) -> discord.Embed:
@@ -46,7 +32,7 @@ def settings_embed(settings: GuildSettings) -> discord.Embed:
         f"**Register role:** {role_text(settings.register_role_id)}",
         f"**Register channel:** {channel_text(settings.register_channel_id)}",
         f"**Match log channel:** {channel_text(settings.match_log_channel_id)}",
-        f"**Self rename:** {on_or_off(settings.self_rename)}",
+        f"**Self-renaming:** {on_or_off(settings.self_rename)}",
         f"**Match channels:** {on_or_off(settings.match_channels)}",
     )
 
@@ -133,5 +119,5 @@ class SettingsView(OwnedView):
         self.match_log_channel.default_values = selected_channel(
             self.guild, settings.match_log_channel_id
         )
-        update_toggle(self.self_rename, "Self rename", settings.self_rename)
+        update_toggle(self.self_rename, "Self-renaming", settings.self_rename)
         update_toggle(self.match_channels, "Match channels", settings.match_channels)

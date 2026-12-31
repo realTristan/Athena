@@ -9,7 +9,7 @@ from athena.database.connection import Database
 from athena.database.models import Lobby, Match, Player
 from athena.domain.enums import QueuePhase
 from athena.domain.lobby_queue import LobbyQueue, QueueRules
-from athena.domain.names import mention
+from athena.domain.names import channel_mention, mention, relative_time
 from athena.errors import AthenaError
 from athena.services.bans import find_active_ban
 from athena.services.live_state import GuildState, LiveState
@@ -149,7 +149,8 @@ class QueueService:
         queued_in = state.lobby_of(user_id)
 
         if queued_in is not None:
-            raise AthenaError(f"{mention(user_id)} is already queued in <#{queued_in}>.")
+            lobby = channel_mention(queued_in)
+            raise AthenaError(f"{mention(user_id)} is already queued in {lobby}.")
 
     async def _check_can_play(self, guild_id: int, user_id: int) -> None:
         async with self._database.transaction() as session:
@@ -160,4 +161,7 @@ class QueueService:
             raise not_registered(user_id)
 
         if ban is not None:
-            raise AthenaError(f"{mention(user_id)} is banned from the queue. Reason: {ban.reason}")
+            raise AthenaError(
+                f"{mention(user_id)} is banned from the queue. "
+                f"The ban ends {relative_time(ban.expires_at)}. Reason: {ban.reason}"
+            )

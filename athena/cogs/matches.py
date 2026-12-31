@@ -9,20 +9,21 @@ from discord import app_commands
 from discord.ext import commands
 
 from athena.access import requires
-from athena.bot import AthenaBot
-from athena.constants import DEFAULT_RECENT_MATCHES, MAX_RECENT_MATCHES
-from athena.context import GuildContext
-from athena.database.models import Match
-from athena.domain.enums import Access, TeamColour
-from athena.errors import AthenaError
-from athena.match_actions import (
+from athena.actions.match_results import (
     cancel_match,
     replace_player,
     report_match,
     rollback_player,
     undo_match,
 )
+from athena.bot import AthenaBot
+from athena.constants import DEFAULT_RECENT_MATCHES, MAX_RECENT_MATCHES
+from athena.context import GuildContext
+from athena.database.models import Match
+from athena.domain.enums import Access, TeamColour
+from athena.errors import AthenaError
 from athena.ui.embeds import success_embed
+from athena.ui.match_buttons import match_buttons
 from athena.ui.match_embeds import NO_MATCHES, match_embed, recent_matches_embed
 from athena.ui.usage import send_group_usage
 
@@ -44,14 +45,14 @@ class TeamConverter(commands.Converter[TeamColour]):
             raise AthenaError(NOT_A_TEAM) from None
 
 
-async def send_match(ctx: GuildContext, match: Match) -> None:
+async def send_match(ctx: GuildContext, match: Match, view: discord.ui.View | None = None) -> None:
     """Show a match that just changed.
 
     Finishing a match deletes its channels, so there's nowhere to reply if that's where the
     command was used.
     """
     try:
-        await ctx.send(embed=match_embed(match))
+        await ctx.send(embed=match_embed(match), view=view)
     except discord.NotFound:
         logger.info("Match %s changed, but the channel to reply in is gone.", match.id)
 
@@ -69,25 +70,23 @@ def rollback_text(user: discord.User, numbers: Sequence[int]) -> str:
     return f"Rolled back every match {user.mention} won: {listed}."
 
 
-class MatchCog(commands.Cog, name="Matches"):
+class MatchesCog(commands.Cog):
     def __init__(self, bot: AthenaBot) -> None:
         self.services = bot.services
 
-    @commands.hybrid_group(
-        name="match", description="Show and manage matches", invoke_without_command=True
-    )
+    @commands.hybrid_group(description="Show and manage matches", invoke_without_command=True)
     @requires(Access.PLAYER)
     async def match(self, ctx: GuildContext) -> None:
         await send_group_usage(ctx)
 
-    @match.command(name="show", description="Show a match")
+    @match.command(description="Show a match")
     @app_commands.describe(number="The match number")
     @requires(Access.PLAYER)
     async def show(self, ctx: GuildContext, number: MatchNumber) -> None:
         match = await self.services.matches.get(ctx.guild.id, number)
         await ctx.send(embed=match_embed(match))
 
-    @match.command(name="report", description="Report who won a match")
+    @match.command(description="Report who won a match")
     @app_commands.describe(number="The match number", winner="The team that won")
     @app_commands.choices(winner=TEAM_CHOICES)
     @requires(Access.MOD)
@@ -99,7 +98,7 @@ class MatchCog(commands.Cog, name="Matches"):
         match = await report_match(self.services, ctx.guild, number, winner)
         await send_match(ctx, match)
 
-    @match.command(name="cancel", description="Cancel a match, so nobody gains or loses elo")
+    @match.command(description="Cancel a match, so nobody gains or loses elo")
     @app_commands.describe(number="The match number")
     @requires(Access.MOD)
     async def cancel(self, ctx: GuildContext, number: MatchNumber) -> None:
@@ -108,17 +107,17 @@ class MatchCog(commands.Cog, name="Matches"):
         match = await cancel_match(self.services, ctx.guild, number)
         await send_match(ctx, match)
 
-    @match.command(name="undo", description="Reopen a finished match and take back its elo")
+    @match.command(description="Reopen a finished match and take back its elo")
     @app_commands.describe(number="The match number")
     @requires(Access.MOD)
     async def undo(self, ctx: GuildContext, number: MatchNumber) -> None:
         await ctx.defer()
 
         match = await undo_match(self.services, ctx.guild, number)
-        await send_match(ctx, match)
+        await send_match(ctx, match, match_buttons(match.number))
 
     @commands.hybrid_command(
-        name="replace", aliases=["sub", "swap"], description="Swap a player in an ongoing match"
+        aliases=["sub", "swap"], description="Swap a player in an ongoing match"
     )
     @app_commands.describe(old="Who's leaving", new="Who's taking over", number="The match number")
     @requires(Access.MOD)
@@ -132,9 +131,7 @@ class MatchCog(commands.Cog, name="Matches"):
         )
         await send_match(ctx, match)
 
-    @commands.hybrid_command(
-        name="rollback", aliases=["rb"], description="Undo every match a cheater won"
-    )
+    @commands.hybrid_command(aliases=["rb"], description="Undo every match a cheater won")
     @app_commands.describe(user="The cheater, who can have left the server")
     @requires(Access.ADMIN)
     async def rollback(self, ctx: GuildContext, user: discord.User) -> None:
@@ -143,7 +140,7 @@ class MatchCog(commands.Cog, name="Matches"):
         numbers = await rollback_player(self.services, ctx.guild, user.id)
         await ctx.send(embed=success_embed(rollback_text(user, numbers)))
 
-    @commands.hybrid_command(name="lastmatch", aliases=["lm"], description="Show the latest match")
+    @commands.hybrid_command(aliases=["lm"], description="Show the latest match")
     @requires(Access.PLAYER)
     async def lastmatch(self, ctx: GuildContext) -> None:
         matches = await self.services.matches.recent(ctx.guild.id, 1)
@@ -153,7 +150,7 @@ class MatchCog(commands.Cog, name="Matches"):
 
         await ctx.send(embed=match_embed(matches[0]))
 
-    @commands.hybrid_command(name="recent", description="List the latest matches")
+    @commands.hybrid_command(description="List the latest matches")
     @app_commands.describe(amount="How many matches to list")
     @requires(Access.PLAYER)
     async def recent(
@@ -166,4 +163,4 @@ class MatchCog(commands.Cog, name="Matches"):
 
 
 async def setup(bot: AthenaBot) -> None:
-    await bot.add_cog(MatchCog(bot))
+    await bot.add_cog(MatchesCog(bot))
