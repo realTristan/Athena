@@ -3,8 +3,6 @@
 from typing import Unpack
 
 from sqlalchemy import delete, func, select
-from sqlalchemy.dialects.mysql import insert
-from sqlalchemy.ext.asyncio import AsyncSession
 from typing_extensions import TypedDict
 
 from athena.constants import MAX_ELO, MAX_ELO_ROLES_PER_GUILD
@@ -23,20 +21,6 @@ class SettingsChanges(TypedDict, total=False):
     match_channels: bool
 
 
-async def lock_guild(session: AsyncSession, guild_id: int) -> GuildSettings:
-    """Get a server's settings, creating them if needed, and lock the row until commit.
-
-    `INSERT IGNORE` would only share the lock on a row that exists, and then two commands at once
-    deadlock. An upsert locks it for one of them from the start.
-    """
-    create_if_missing = (
-        insert(GuildSettings).values(guild_id=guild_id).on_duplicate_key_update(guild_id=guild_id)
-    )
-    await session.execute(create_if_missing)
-
-    return await session.get_one(GuildSettings, guild_id, with_for_update=True)
-
-
 class GuildService:
     def __init__(self, database: Database) -> None:
         self._database = database
@@ -52,8 +36,8 @@ class GuildService:
         return settings
 
     async def update(self, guild_id: int, **changes: Unpack[SettingsChanges]) -> GuildSettings:
-        async with self._database.transaction() as session:
-            settings = await lock_guild(session, guild_id)
+        async with self._database.guild_transaction(guild_id) as session:
+            settings = await session.get_one(GuildSettings, guild_id)
 
             for name, value in changes.items():
                 setattr(settings, name, value)
@@ -75,9 +59,7 @@ class GuildService:
         if abs(elo_level) > MAX_ELO:
             raise AthenaError(f"Elo has to be between -{MAX_ELO:,} and {MAX_ELO:,}.")
 
-        async with self._database.transaction() as session:
-            await lock_guild(session, guild_id)
-
+        async with self._database.guild_transaction(guild_id) as session:
             if await session.get(EloRole, (guild_id, role_id)) is not None:
                 raise AthenaError("That's already an elo role.")
 
@@ -90,8 +72,7 @@ class GuildService:
             session.add(EloRole(guild_id=guild_id, role_id=role_id, elo_level=elo_level))
 
     async def remove_elo_role(self, guild_id: int, role_id: int) -> None:
-        async with self._database.transaction() as session:
-            await lock_guild(session, guild_id)
+        async with self._database.guild_transaction(guild_id) as session:
             elo_role = await session.get(EloRole, (guild_id, role_id))
 
             if elo_role is None:
@@ -101,8 +82,8 @@ class GuildService:
 
     async def forget_role(self, guild_id: int, role_id: int) -> None:
         """Clean up after a role is deleted in Discord."""
-        async with self._database.transaction() as session:
-            settings = await lock_guild(session, guild_id)
+        async with self._database.guild_transaction(guild_id) as session:
+            settings = await session.get_one(GuildSettings, guild_id)
 
             for name in ("register_role_id", "mod_role_id", "admin_role_id"):
                 if getattr(settings, name) == role_id:
@@ -114,8 +95,8 @@ class GuildService:
 
     async def forget_channel(self, guild_id: int, channel_id: int) -> None:
         """Clean up after a channel is deleted in Discord."""
-        async with self._database.transaction() as session:
-            settings = await lock_guild(session, guild_id)
+        async with self._database.guild_transaction(guild_id) as session:
+            settings = await session.get_one(GuildSettings, guild_id)
 
             for name in ("register_channel_id", "match_log_channel_id"):
                 if getattr(settings, name) == channel_id:

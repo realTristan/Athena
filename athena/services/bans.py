@@ -9,7 +9,6 @@ from athena.database.connection import Database
 from athena.database.models import Ban
 from athena.domain.names import clean_text, mention
 from athena.errors import AthenaError
-from athena.services.guilds import lock_guild
 
 DEFAULT_REASON = "No reason given"
 
@@ -52,17 +51,14 @@ class BanService:
             banned_by=banned_by,
         )
 
-        async with self._database.transaction() as session:
-            await lock_guild(session, guild_id)
-
+        async with self._database.guild_transaction(guild_id) as session:
             if await find_active_ban(session, guild_id, user_id) is not None:
                 raise AthenaError(f"{mention(user_id)} is already banned.")
 
             return await session.merge(ban)
 
     async def unban(self, guild_id: int, user_id: int) -> None:
-        async with self._database.transaction() as session:
-            await lock_guild(session, guild_id)
+        async with self._database.guild_transaction(guild_id) as session:
             ban = await find_active_ban(session, guild_id, user_id)
 
             if ban is None:

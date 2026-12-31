@@ -12,7 +12,6 @@ from athena.database.models import Player
 from athena.domain.elo import loss_change, win_change
 from athena.domain.names import clean_player_name, mention
 from athena.errors import AthenaError
-from athena.services.guilds import lock_guild
 from athena.services.lobbies import get_lobby
 
 
@@ -26,26 +25,21 @@ def not_registered(user_id: int) -> AthenaError:
     return AthenaError(f"{mention(user_id)} isn't registered.")
 
 
-async def lock_players(
+async def find_players(
     session: AsyncSession, guild_id: int, user_ids: Iterable[int]
 ) -> dict[int, Player]:
-    """Lock players until commit, always in the same order so two commands can't deadlock."""
-    query = (
-        select(Player)
-        .where(Player.guild_id == guild_id, Player.user_id.in_(list(user_ids)))
-        .order_by(Player.user_id)
-        .with_for_update()
-    )
+    """The players who are registered, by user id."""
+    query = select(Player).where(Player.guild_id == guild_id, Player.user_id.in_(list(user_ids)))
 
     return {player.user_id: player for player in await session.scalars(query)}
 
 
-async def lock_registered(
+async def find_registered(
     session: AsyncSession, guild_id: int, user_ids: Iterable[int]
 ) -> list[Player]:
-    """Like `lock_players`, but everyone has to be registered."""
+    """Like `find_players`, but everyone has to be registered."""
     wanted = list(dict.fromkeys(user_ids))
-    players = await lock_players(session, guild_id, wanted)
+    players = await find_players(session, guild_id, wanted)
 
     for user_id in wanted:
         if user_id not in players:
@@ -81,9 +75,7 @@ class PlayerService:
     async def register(self, guild_id: int, user_id: int, name: str) -> Player:
         player_name = clean_player_name(name)
 
-        async with self._database.transaction() as session:
-            await lock_guild(session, guild_id)
-
+        async with self._database.guild_transaction(guild_id) as session:
             if await session.get(Player, (guild_id, user_id)) is not None:
                 raise AthenaError(f"{mention(user_id)} is already registered.")
 
@@ -93,15 +85,15 @@ class PlayerService:
         return player
 
     async def unregister(self, guild_id: int, user_id: int) -> None:
-        async with self._database.transaction() as session:
-            [player] = await lock_registered(session, guild_id, [user_id])
+        async with self._database.guild_transaction(guild_id) as session:
+            [player] = await find_registered(session, guild_id, [user_id])
             await session.delete(player)
 
     async def rename(self, guild_id: int, user_id: int, name: str) -> Player:
         player_name = clean_player_name(name)
 
-        async with self._database.transaction() as session:
-            [player] = await lock_registered(session, guild_id, [user_id])
+        async with self._database.guild_transaction(guild_id) as session:
+            [player] = await find_registered(session, guild_id, [user_id])
             player.name = player_name
 
         return player
@@ -109,17 +101,17 @@ class PlayerService:
     async def set_stat(self, guild_id: int, user_id: int, stat: Stat, amount: int) -> Player:
         check_stat(stat, amount)
 
-        async with self._database.transaction() as session:
-            [player] = await lock_registered(session, guild_id, [user_id])
+        async with self._database.guild_transaction(guild_id) as session:
+            [player] = await find_registered(session, guild_id, [user_id])
             setattr(player, stat.value, amount)
 
         return player
 
     async def add_wins(self, guild_id: int, channel_id: int, user_ids: list[int]) -> list[Player]:
         """Give each player a win, using the lobby's elo settings."""
-        async with self._database.transaction() as session:
+        async with self._database.guild_transaction(guild_id) as session:
             lobby = await get_lobby(session, guild_id, channel_id)
-            players = await lock_registered(session, guild_id, user_ids)
+            players = await find_registered(session, guild_id, user_ids)
 
             for player in players:
                 player.elo += win_change(lobby.win_elo)
@@ -129,9 +121,9 @@ class PlayerService:
 
     async def add_losses(self, guild_id: int, channel_id: int, user_ids: list[int]) -> list[Player]:
         """Give each player a loss, using the lobby's elo settings."""
-        async with self._database.transaction() as session:
+        async with self._database.guild_transaction(guild_id) as session:
             lobby = await get_lobby(session, guild_id, channel_id)
-            players = await lock_registered(session, guild_id, user_ids)
+            players = await find_registered(session, guild_id, user_ids)
 
             for player in players:
                 player.elo += loss_change(
@@ -142,8 +134,8 @@ class PlayerService:
         return players
 
     async def reset(self, guild_id: int, user_id: int) -> Player:
-        async with self._database.transaction() as session:
-            [player] = await lock_registered(session, guild_id, [user_id])
+        async with self._database.guild_transaction(guild_id) as session:
+            [player] = await find_registered(session, guild_id, [user_id])
             player.elo = 0
             player.wins = 0
             player.losses = 0
@@ -157,7 +149,7 @@ class PlayerService:
         )
         players_query = select(Player).where(Player.guild_id == guild_id)
 
-        async with self._database.transaction() as session:
+        async with self._database.guild_transaction(guild_id) as session:
             await session.execute(reset_query)
             return list(await session.scalars(players_query))
 

@@ -3,11 +3,13 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from sqlalchemy.engine import make_url
 
 from athena import __main__
 from athena.__main__ import load_config, main
 from athena.config import Config
 from athena.constants import DEFAULT_PREFIX
+from athena.database.connection import connect_options
 
 TOKEN = "not-a-real-token"
 DATABASE_URL = "mysql+asyncmy://user:hunter2@127.0.0.1/athena"
@@ -94,3 +96,12 @@ def test_main_runs_the_bot(monkeypatch: pytest.MonkeyPatch, typed: str, expected
     main()
 
     bot_class.return_value.run.assert_called_once_with(TOKEN, log_level=expected, root_logger=True)
+
+
+@pytest.mark.parametrize(
+    ("host", "allowed"), [("localhost", True), ("127.0.0.1", True), ("db.example.com", False)]
+)
+def test_login_without_tls_is_local_only(host: str, allowed: bool) -> None:
+    url = make_url(f"mysql+asyncmy://user:password@{host}:3306/athena")
+
+    assert connect_options(url) == {"allow_public_key_retrieval": allowed}

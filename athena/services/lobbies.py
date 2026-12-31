@@ -19,7 +19,6 @@ from athena.database.connection import Database
 from athena.database.models import Lobby, LobbyMap
 from athena.domain.names import clean_map_name, find_name
 from athena.errors import AthenaError
-from athena.services.guilds import lock_guild
 from athena.services.live_state import LiveState
 
 NOT_A_LOBBY = "This channel isn't a lobby."
@@ -81,9 +80,7 @@ class LobbyService:
 
     async def create(self, guild_id: int, channel_id: int) -> int:
         """Turn a channel into a lobby. Returns how many the server has now."""
-        async with self._database.transaction() as session:
-            await lock_guild(session, guild_id)
-
+        async with self._database.guild_transaction(guild_id) as session:
             if await session.get(Lobby, channel_id) is not None:
                 raise AthenaError("This channel's already a lobby.")
 
@@ -101,7 +98,7 @@ class LobbyService:
         state = self._live.guild(guild_id)
 
         async with state.lock:
-            async with self._database.transaction() as session:
+            async with self._database.guild_transaction(guild_id) as session:
                 lobby = await get_lobby(session, guild_id, channel_id)
                 await session.delete(lobby)
 
@@ -111,7 +108,7 @@ class LobbyService:
         numbers.check()
         state = self._live.guild(guild_id)
 
-        async with state.lock, self._database.transaction() as session:
+        async with state.lock, self._database.guild_transaction(guild_id) as session:
             lobby = await get_lobby(session, guild_id, channel_id)
 
             if numbers.queue_size != lobby.queue_size and state.queue(channel_id).everyone:
@@ -127,7 +124,7 @@ class LobbyService:
     async def update_switches(
         self, guild_id: int, channel_id: int, **changes: Unpack[LobbySwitches]
     ) -> Lobby:
-        async with self._database.transaction() as session:
+        async with self._database.guild_transaction(guild_id) as session:
             lobby = await get_lobby(session, guild_id, channel_id)
 
             for name, value in changes.items():
@@ -138,8 +135,7 @@ class LobbyService:
     async def add_map(self, guild_id: int, channel_id: int, name: str) -> str:
         map_name = clean_map_name(name)
 
-        async with self._database.transaction() as session:
-            await lock_guild(session, guild_id)
+        async with self._database.guild_transaction(guild_id) as session:
             lobby = await get_lobby(session, guild_id, channel_id)
 
             if find_name(map_name, lobby.map_names) is not None:
@@ -153,8 +149,7 @@ class LobbyService:
         return map_name
 
     async def remove_map(self, guild_id: int, channel_id: int, name: str) -> str:
-        async with self._database.transaction() as session:
-            await lock_guild(session, guild_id)
+        async with self._database.guild_transaction(guild_id) as session:
             lobby = await get_lobby(session, guild_id, channel_id)
             map_name = find_name(name, lobby.map_names)
 
