@@ -1,76 +1,184 @@
-# Athena ![Stars](https://img.shields.io/github/stars/realTristan/Athena?color=brightgreen) ![Watchers](https://img.shields.io/github/watchers/realTristan/Athena?label=Watchers)
-![banner](https://user-images.githubusercontent.com/75189508/225046146-52c0302a-5e23-4a26-b0ef-06f3515bb78f.png)
+# Athena
 
-# Settings
+![Athena](https://user-images.githubusercontent.com/75189508/225046146-52c0302a-5e23-4a26-b0ef-06f3515bb78f.png)
 
-> - Server Settings:
-- **Enable/Disable Match Logging with Easy Match Report Buttons**
-- **Queue Embed with Join and Leave Buttons**
-- **Set Register Channels**
+Athena is a Discord bot that runs matchmaking for your server. People join a queue, captains pick teams and a map, and Athena keeps track of everyone's elo.
 
-> - Lobby Settings:
-- **Enable/Disable Team Captain Voice Channels**
-- **Enable/Disable Map Picking Phase**
-- **Enable/Disable Team Picking Phase**
-- **Change Party Size**
- 
-# Usage
+## How it works
 
-> - Lobby Commands:
-- Type **(=lobby add)** to create a new lobby
-- Type **(=lobby del)** to remove the current lobby
-- Type **(=lobby show)** to show all server lobbies
-- Type **(=lobby settings)** to show current lobby settings
+1. An admin turns a channel into a lobby with `=lobby add`.
+2. Players sign up with `=register`, then use `=join` to queue.
+3. When the queue's full, Athena picks two random captains. They take turns picking players with `=pick`, and blue goes first.
+4. The blue captain picks a map if map picking is on. If it's off, Athena picks a random one from the pool.
+5. After the game, a mod reports the winner. Athena updates everyone's elo, nickname and elo roles.
 
-> - Party Commands:
-- Type **(=party create)** to create a new party
-- Type **(=party leave)** to leave/disband party
-- Type **(=party invite [@user] )** to invite an user to your party
-- Type **(=party kick [@user] )** to kick an user from your party
+Every lobby has its own map pool, queue size, party size and elo per win or loss. You can also turn off team picking to get random teams.
 
-> - Bot Commands:
-- Type **(=help)** to show a list of commands
-- Type **(=register [name] )** to register
-- Type **(=register [@user] [name] )** to register an user
-- Type **(=settings)** to view the settings panel and setup the bot
-- Type **(=rollback [user_id] )** to undo all matches containing this user (cheaters)
-- Type **(=recent)** to view recent matches
-- Type **(=set elo [@user] [amount] )** to set an users elo
-- Type **(=set wins [@user] [amount] )** to set an users wins
-- Type **(=set losses [@user] [amount] )** to set an users losses
-- Type **(=join)** to join the current queue
-- Type **(=leave)** to leave the current queue
-- Type **(=reset [@user] )** to reset players stats
-- Type **(=reset all)** to reset everyones stats
-- Type **(=clear)** to clear the current queue
-- Type **(=queue)** to check the current queue
-- Type **(=pick)** to pick your teammates (team captains only)
-- Type **(=addmap [name] )** to add a map
-- Type **(=delmap [name] )** to delete a map
-- Type **(=maps)** to show a list of all maps
-- Type **(=ban [@user] [time] [reason] )** to ban an user from the queue
-- Type **(=unban [@user] )** to unban an user from the queue
-- Type **(=match report/show/cancel/undo)** to report/show/cancel/undo matches
-- Type **(=win [@users] )** to give users a win
-- Type **(=lose [@users] )** to give users a loss
-- Type **(=unregister [@user] )** to unregister an user
-- Type **(=stats)** to show your stats or =stats @user
-- Type **(=leaderboard)** to view the elo leaderboard
-- Type **(=replace [@user1] [@user2] [match_id] )** to replace an user in a match
-- Type **(=lastmatch)** to show the last match played
-- Type **(=rename [name] )** to change your ten man name
-- Type **(=forcerename [@user] [name] )** to change an users name for them
-- Type **(=forcejoin [@user] )** to force join someone to the queue
-- Type **(=forceleave [@user] )** to force leave someone from the queue
-- Type **(=regrole [@role] )** to set the role given when an user registers 
+## Setup
 
-# License
-MIT License
+You'll need:
 
-Copyright (c) 2022 Tristan Simpson
+- Python 3.13 or newer
+- [uv](https://docs.astral.sh/uv/getting-started/installation/)
+- MySQL 8.4 or MariaDB 10.11, or newer
 
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+### 1. Create the Discord app
 
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+1. Make an app in the [Discord developer portal](https://discord.com/developers/applications).
+2. On the **Bot** page, copy the token, then turn on **Server Members Intent** and **Message Content Intent**.
+3. On the **OAuth2** page, make an invite link with the `bot` and `applications.commands` scopes.
+4. Give it these permissions: View Channels, Send Messages, Embed Links, Read Message History, Connect, Manage Channels, Manage Roles and Manage Nicknames.
+5. Open the link and add Athena to your server.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+Athena can only manage roles and members below its own role, so drag its role above your elo roles and your players.
+
+### 2. Create the database
+
+Use an empty database. Athena makes the tables itself the first time it starts. Tables from the old version won't work with this one.
+
+```sql
+CREATE DATABASE athena CHARACTER SET utf8mb4;
+CREATE USER 'athena'@'localhost' IDENTIFIED BY 'pick-a-password';
+GRANT ALL PRIVILEGES ON athena.* TO 'athena'@'localhost';
+```
+
+### 3. Run it
+
+```sh
+git clone https://github.com/realTristan/Athena.git
+cd Athena
+cp .env.example .env
+```
+
+Fill in `.env` with your token and database, then start the bot:
+
+```sh
+uv run --no-dev python -m athena
+```
+
+| Setting | What it is |
+| --- | --- |
+| `ATHENA_DISCORD_TOKEN` | Your bot token. Keep it private. |
+| `ATHENA_DATABASE_URL` | Your database's address. `.env.example` shows the format. |
+| `ATHENA_COMMAND_PREFIX` | Optional. `=` by default. |
+| `ATHENA_LOG_LEVEL` | Optional. `INFO` by default. |
+
+### 4. Set up your server
+
+1. Use `=modrole set @role` and `=adminrole set @role` to choose who runs things.
+2. Go to the channel you want to use and run `=lobby add`.
+3. Use `=lobby settings` to change the lobby, and `=addmap` to add maps.
+4. Use `=lobby panel` if you want a message with Join and Leave buttons.
+5. Use `=settings` to pick a match log channel. Every new match gets posted there with buttons to report it.
+
+## Commands
+
+Every command works with `=` or as a slash command, so `=join` and `/join` do the same thing. `<this>` is required and `[this]` is optional. `=help` shows the same list in Discord.
+
+### Players
+
+| Command | What it does |
+| --- | --- |
+| `=register [name]` | Sign up |
+| `=rename <name>` | Change your name |
+| `=stats [@user]` | Show someone's stats, or yours |
+| `=leaderboard` | Show the top players |
+| `=join` | Join the queue, along with your party if you lead one |
+| `=leave` | Leave the queue |
+| `=queue` | Show the queue |
+| `=pick <@user>` | Pick a player for your team (captains only) |
+| `=pickmap <map>` | Pick the map (blue captain only) |
+| `=maps` | Show the map pool |
+| `=party create` | Make a party |
+| `=party invite <@user>` | Invite someone to your party |
+| `=party kick <@user>` | Kick someone from your party |
+| `=party leave` | Leave your party, or disband it if you're the leader |
+| `=party show [@user]` | Show someone's party, or yours |
+| `=match show <number>` | Show a match |
+| `=lastmatch` | Show the latest match |
+| `=recent [amount]` | Show recent matches |
+| `=lobby show` | List the server's lobbies |
+| `=lobby info` | Show this lobby's settings and maps |
+| `=elorole list` | List the elo roles |
+| `=help` | Show the commands |
+
+### Mods
+
+| Command | What it does |
+| --- | --- |
+| `=match report <number> <blue or orange>` | Report who won a match |
+| `=match cancel <number>` | Cancel a match |
+| `=match undo <number>` | Undo a report or a cancel |
+| `=replace <@old> <@new> <number>` | Swap a player in an ongoing match |
+| `=win <@users>` | Give players a win |
+| `=lose <@users>` | Give players a loss |
+| `=forcejoin <@user>` | Add someone to the queue |
+| `=forceleave <@user>` | Take someone out of the queue |
+| `=clear` | Clear the queue |
+| `=forceregister <@user> [name]` | Sign someone up |
+| `=forcerename <@user> <name>` | Change someone's name |
+| `=ban <@user> <length> [reason]` | Ban someone from queueing. Lengths look like `30m`, `12h` or `1d12h` |
+| `=unban <@user>` | Unban someone |
+
+### Admins
+
+| Command | What it does |
+| --- | --- |
+| `=settings` | Change the server's settings |
+| `=lobby add` | Turn this channel into a lobby |
+| `=lobby delete` | Stop this channel being a lobby |
+| `=lobby settings` | Change this lobby's settings |
+| `=lobby panel` | Post a queue message with Join and Leave buttons |
+| `=addmap <name>` | Add a map to this lobby |
+| `=delmap <name>` | Remove a map from this lobby |
+| `=set elo <@user> <amount>` | Set someone's elo |
+| `=set wins <@user> <amount>` | Set someone's wins |
+| `=set losses <@user> <amount>` | Set someone's losses |
+| `=reset <@user>` | Reset someone's stats |
+| `=reset all` | Reset everyone's stats |
+| `=rollback <@user>` | Undo every match a cheater won. Matches they lost still count |
+| `=unregister <@user>` | Delete someone's registration and stats |
+
+### Server admins
+
+These need Discord's Administrator permission.
+
+| Command | What it does |
+| --- | --- |
+| `=modrole set <@role>` | Choose the mod role |
+| `=adminrole set <@role>` | Choose the admin role |
+| `=regrole set <@role>` | Choose the role people get when they register |
+| `=elorole add <@role> <elo>` | Give a role to everyone who reaches this elo |
+| `=elorole delete <@role>` | Stop giving out an elo role |
+
+`modrole`, `adminrole` and `regrole` also have `show` and `delete`.
+
+## Good to know
+
+- Queues and parties live in memory, so restarting Athena clears them. Matches, stats, bans and settings are saved.
+- Someone's stats are deleted when they leave the server.
+- Changing a lobby's elo only affects new matches. Undoing a match gives back exactly what it changed.
+
+## Development
+
+```sh
+uv sync
+uv run ruff format
+uv run ruff check
+uv run mypy
+uv run pytest
+```
+
+The tests need a local MySQL or MariaDB with a database called `athena_test`, and they wipe it. They won't run against anything that isn't local. By default they sign in as `athena` with the password `athena`. Set `ATHENA_TEST_DATABASE_URL` to use something else.
+
+| Folder | What's in it |
+| --- | --- |
+| `athena/domain` | The rules for queues, parties and elo |
+| `athena/database` | The tables and the connection |
+| `athena/services` | Everything the bot can do, without the Discord parts |
+| `athena/ui` | Embeds, buttons and menus |
+| `athena/cogs` | The commands |
+
+## License
+
+[MIT](https://github.com/realTristan/Athena/blob/master/LICENSE)

@@ -1,0 +1,6 @@
+# Settings for https://realtristan.github.io/Athena/, which shows readme.md as a page.
+exclude:
+  - athena/
+  - tests/
+  - pyproject.toml
+  - uv.lock
