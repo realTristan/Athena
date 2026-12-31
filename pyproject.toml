@@ -1,0 +1,67 @@
+[project]
+name = "athena"
+version = "2.0.0"
+description = "A Discord bot that runs matchmaking queues with elo."
+readme = "readme.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = [
+    "aiohttp==3.14.5", # discord.py allows old versions with known vulnerabilities.
+    "asyncmy==0.3.0",
+    "cryptography==51.0.1", # MySQL's default login needs it.
+    "discord.py==2.7.1",
+    "pydantic-settings==2.16.4",
+    "pytimeparse==1.1.10",
+    "sqlalchemy[asyncio]==2.1.10",
+]
+
+[dependency-groups]
+dev = [
+    "mypy==2.5.0",
+    "pip-audit==2.10.1",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["ASYNC", "B", "C4", "DTZ", "E", "ERA", "F", "I", "N", "PIE", "PL", "PT", "RET", "RUF", "S", "SIM", "T20", "UP", "W"]
+ignore = [
+    "PLR0913", # Discord commands and services take as many arguments as they need.
+    "S311",    # Shuffling teams doesn't need cryptographic randomness.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR2004", "S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
+packages = ["athena"]
+
+[[tool.mypy.overrides]]
+module = "pytimeparse.*"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "athena.cogs.*"
+disable_error_code = ["arg-type"] # mypy can't follow the types of discord.py's hybrid decorators.
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "--strict-markers --cov=athena --cov-report=term-missing:skip-covered"
+
+[tool.coverage.run]
+branch = true
